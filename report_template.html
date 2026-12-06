@@ -19,6 +19,23 @@
   * { box-sizing: border-box; min-width: 0; }
   body { background-image: radial-gradient(1200px 420px at 15% -10%, rgba(76,155,240,.16), transparent 70%),
     radial-gradient(900px 380px at 95% -5%, rgba(245,196,0,.08), transparent 70%); background-repeat: no-repeat; }
+
+  /* trend + heatmap */
+  .trend { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 14px; }
+  @media (min-width: 1100px) { .trend { grid-template-columns: minmax(0, 2.6fr) minmax(280px, 1fr); } }
+  .spark { position: relative; height: 150px; }
+  .spark > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .spark-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; margin-top: 6px; }
+  .spark-h b { font-variant-numeric: tabular-nums; }
+  .stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; margin: 8px 0; }
+  .facts { display: grid; gap: 10px; }
+  .fact { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+  .fact .label { color: var(--text-secondary); font-size: 12px; }
+  .fact .value { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .fact .note { color: var(--text-secondary); font-size: 12px; }
+  #heat { position: relative; }
+  #heat > svg { display: block; width: 100%; }
+  .heatside { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; margin-top: 18px; }
   /* map */
   .mapgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px; }
   @media (min-width: 1100px) { .mapgrid { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); } }
@@ -196,10 +213,41 @@
     </div>
 
     <div class="card">
+      <h2>당첨금·판매액 추이</h2>
+      <div class="sub" id="trendSub">회차별 1등 1인당 당첨금, 1등 당첨자 수, 주간 판매액입니다. 그래프 위에 마우스를 올리면 세 그래프에 같은 회차 값이 함께 표시됩니다.</div>
+      <div class="trend">
+        <div>
+          <div class="spark-h"><span>1등 1인당 당첨금</span><b id="v-prize"></b></div><div class="spark" id="sp-prize"></div>
+          <div class="spark-h"><span>1등 당첨자 수</span><b id="v-winners"></b></div><div class="spark" id="sp-winners"></div>
+          <div class="spark-h"><span>주간 판매액</span><b id="v-sales"></b></div><div class="spark" id="sp-sales"></div>
+        </div>
+        <div class="facts" id="facts"></div>
+      </div>
+    </div>
+
+    <div class="card">
       <h2>조합 패턴 분포</h2>
       <div class="sub">당첨 조합 6개 번호의 형태별로 몇 회 나왔는지 보여줍니다.</div>
       <div class="patterns4" id="patterns"></div>
     </div>
+
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2>번호 흐름 히트맵</h2>
+          <div class="sub">가로는 회차(오른쪽이 최신), 세로는 1~45번입니다. 파란 칸은 당첨번호, 금색 테두리는 보너스 번호입니다. 오른쪽 숫자는 이 기간의 출현 횟수입니다.</div>
+        </div>
+        <div class="seg" id="heatMode">
+          <button data-n="26">최근 26회</button>
+          <button data-n="52" class="on">최근 52회</button>
+          <button data-n="104">최근 104회</button>
+        </div>
+      </div>
+      <div id="heat" style="margin-top:12px"></div>
+      <div class="heatside" id="heatside"></div>
+    </div>
+
 
     <div class="card c7">
       <h2>1등 최다 배출 판매점 TOP 10</h2>
@@ -352,15 +400,15 @@ $("hotcold").innerHTML = [
   <div class="sub" style="font-size:12px;margin-top:4px">${arr.map(f).join(" · ")}</div></div>`).join("");
 
 /* ---------- pattern mini charts ---------- */
-function miniBars(title, counts, labelFn, keys) {
+function miniBars(title, counts, labelFn, keys, denom = N) {
   const max = Math.max(...keys.map(k => counts[k] || 0));
   const W = 300, rowH = 22, L = 70, H = keys.length * rowH;
-  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:440px">`;
   keys.forEach((k, i) => {
     const v = counts[k] || 0, w = max ? (W - L - 95) * v / max : 0, yy = i * rowH;
     s += `<text x="${L - 8}" y="${yy + 15}" text-anchor="end">${labelFn(k)}</text>`;
     s += `<rect x="${L}" y="${yy + 4}" width="${Math.max(w, 1)}" height="${rowH - 8}" rx="3" fill="var(--accent)"/>`;
-    s += `<text x="${L + w + 6}" y="${yy + 15}">${v}회 · ${(v / N * 100).toFixed(1)}%</text>`;
+    s += `<text x="${L + w + 6}" y="${yy + 15}">${v}회 · ${(v / denom * 100).toFixed(1)}%</text>`;
   });
   return `<div class="mini"><h3>${title}</h3>${s}</svg></div>`;
 }
@@ -401,6 +449,141 @@ if (STORES.top && STORES.top.length) {
 } else {
   $("storeSub").textContent = "판매점 데이터가 없습니다. python lotto.py update 를 실행하세요.";
 }
+
+/* ---------- prize / sales trend ---------- */
+const eok = v => v >= 1e8 ? (v / 1e8).toFixed(v >= 1e10 ? 0 : 1) + "억" : fmt(Math.round(v / 1e4)) + "만";
+const won = v => v == null ? "-" : eok(v) + "원";
+const SERIES = [
+  { id: "prize", key: "first_prize", fmt: won, color: "var(--gold)" },
+  { id: "winners", key: "first_winners", fmt: v => v == null ? "-" : v + "명", color: "var(--accent)", bars: true },
+  { id: "sales", key: "sales", fmt: won, color: "#5fc9a8" },
+];
+let hoverIdx = null;
+function drawSpark(sr) {
+  const box = $("sp-" + sr.id);
+  const W = box.clientWidth, H = box.clientHeight, L = 52, R = 8, T = 8, B = 20;
+  if (!W) return;
+  const vals = DRAWS.map(d => d[sr.key]);
+  const have = vals.filter(v => v != null);
+  if (!have.length) { box.innerHTML = `<div class="sub" style="padding:40px 0;text-align:center">데이터를 받는 중입니다. 다음 업데이트 후 표시됩니다.</div>`; return; }
+  const max = Math.max(...have) * 1.05, min = sr.bars ? 0 : Math.min(...have) * .9;
+  const x = i => L + (W - L - R) * (i / Math.max(1, N - 1));
+  const y = v => T + (H - T - B) * (1 - (v - min) / (max - min || 1));
+  let g = `<svg viewBox="0 0 ${W} ${H}">`;
+  for (let t = 0; t <= 3; t++) {
+    const v = min + (max - min) * t / 3;
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>`;
+    g += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${sr.fmt === won ? eok(v) : Math.round(v)}</text>`;
+  }
+  // year ticks
+  let lastY = "";
+  DRAWS.forEach((d, i) => { const yy = d.date.slice(0, 4); if (yy !== lastY) { lastY = yy;
+    if (x(i) - L > 24) g += `<text x="${x(i)}" y="${H - 4}" text-anchor="middle">${yy}</text>`; } });
+  if (sr.bars) {
+    const bw = Math.max(1, (W - L - R) / N - 1);
+    vals.forEach((v, i) => { if (v != null) g += `<rect x="${x(i) - bw / 2}" y="${y(v)}" width="${bw}" height="${y(min) - y(v)}" fill="${sr.color}" rx="${bw > 3 ? 1.5 : 0}"/>`; });
+  } else {
+    let d = "", pen = false;
+    vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); pen = true; });
+    g += `<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="2" stroke-linejoin="round"/>`;
+  }
+  if (hoverIdx != null && vals[hoverIdx] != null) {
+    g += `<line x1="${x(hoverIdx)}" x2="${x(hoverIdx)}" y1="${T}" y2="${H - B}" stroke="var(--text-secondary)" stroke-dasharray="3 3"/>`;
+    g += `<circle cx="${x(hoverIdx)}" cy="${y(vals[hoverIdx])}" r="4.5" fill="${sr.color}" stroke="var(--surface-1)" stroke-width="2"/>`;
+  }
+  g += `<rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent" class="hit"/></svg>`;
+  box.innerHTML = g;
+  box.querySelector(".hit").addEventListener("mousemove", e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const i = Math.round((e.clientX - r.left) / r.width * (N - 1));
+    if (i !== hoverIdx) { hoverIdx = Math.max(0, Math.min(N - 1, i)); drawTrend(); }
+  });
+  box.querySelector(".hit").addEventListener("mouseleave", () => { hoverIdx = null; drawTrend(); });
+}
+function drawTrend() {
+  const i = hoverIdx ?? N - 1, d = DRAWS[i];
+  SERIES.forEach(sr => { drawSpark(sr); $("v-" + sr.id).textContent = `${d.round}회 · ${sr.fmt(d[sr.key])}`; });
+}
+const trendRO = new ResizeObserver(() => drawTrend());
+SERIES.forEach(sr => trendRO.observe($("sp-" + sr.id)));
+(function facts() {
+  const by = (k, dir) => DRAWS.filter(d => d[k] != null).sort((a, b) => dir * (a[k] - b[k]))[0];
+  const hi = by("first_prize", -1), lo = by("first_prize", 1), many = by("first_winners", -1);
+  const sales = DRAWS.filter(d => d.sales != null);
+  const avgSales = sales.length ? sales.reduce((a, d) => a + d.sales, 0) / sales.length : null;
+  const t = ["first_auto", "first_manual", "first_semi"].map(k => DRAWS.reduce((a, d) => a + (d[k] || 0), 0));
+  const tt = t[0] + t[1] + t[2];
+  const fact = (l, v, n) => `<div class="fact"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`;
+  let h = fact("최고 1등 당첨금", won(hi.first_prize), `${hi.round}회 (${hi.date}) · 1등 ${hi.first_winners}명`)
+    + fact("최저 1등 당첨금", won(lo.first_prize), `${lo.round}회 (${lo.date}) · 1등 ${lo.first_winners}명`)
+    + fact("1등 당첨자 최다 회차", `${many.first_winners}명`, `${many.round}회 (${many.date}) · 1인당 ${won(many.first_prize)}`)
+    + fact("평균 주간 판매액", avgSales ? won(avgSales) : "-", sales.length ? `${sales.length}회 평균` : "데이터 수집 대기 중");
+  if (tt) {
+    const c = ["var(--accent)", "var(--gold)", "#5fc9a8"], lb = ["자동", "수동", "반자동"];
+    h += `<div class="fact"><div class="label">1등 당첨 방식 (${fmt(tt)}건)</div>
+      <div class="stack">${t.map((v, i) => `<span style="width:${v / tt * 100}%;background:${c[i]}"></span>`).join("")}</div>
+      <div class="legend" style="flex-wrap:wrap">${t.map((v, i) => `<span><i style="background:${c[i]}"></i>${lb[i]} ${v}건 (${(v / tt * 100).toFixed(1)}%)</span>`).join("")}</div></div>`;
+  }
+  $("facts").innerHTML = h;
+})();
+
+/* ---------- number heatmap ---------- */
+let heatN = 52;
+function drawHeat() {
+  const box = $("heat"), W = box.clientWidth; if (!W) return;
+  const rows = DRAWS.slice(-heatN), cols = rows.length;
+  const L = 30, R = 44, T = 22, cellH = W < 700 ? 11 : 14;
+  const cw = (W - L - R) / cols, H = T + cellH * 45 + 4;
+  const cnt = Object.fromEntries(NUMS.map(k => [k, 0]));
+  rows.forEach(d => nums(d).forEach(x => cnt[x]++));
+  const cmax = Math.max(...Object.values(cnt));
+  let g = `<svg viewBox="0 0 ${W} ${H}" height="${H}">`;
+  NUMS.forEach(k => {
+    const yy = T + (k - 1) * cellH;
+    if (k % 2 === 1 || cellH >= 14) g += `<text x="${L - 6}" y="${yy + cellH - 3}" text-anchor="end" style="font-size:10px">${k}</text>`;
+    g += `<rect x="${L}" y="${yy}" width="${W - L - R}" height="${cellH - 1}" fill="var(--surface-2)" rx="1"/>`;
+    g += `<rect x="${W - R + 6}" y="${yy + 2}" width="${(R - 26) * cnt[k] / cmax}" height="${cellH - 5}" fill="var(--muted-bar)" rx="1"/>`;
+    g += `<text x="${W - 2}" y="${yy + cellH - 3}" text-anchor="end" style="font-size:10px">${cnt[k]}</text>`;
+  });
+  rows.forEach((d, i) => {
+    const xx = L + i * cw;
+    if (i % Math.ceil(cols / (W < 700 ? 4 : 8)) === 0 || i === cols - 1)
+      g += `<text x="${xx + cw / 2}" y="14" text-anchor="middle" style="font-size:10px">${d.round}</text>`;
+    nums(d).forEach(k => g += `<rect x="${xx + .5}" y="${T + (k - 1) * cellH}" width="${Math.max(1, cw - 1)}" height="${cellH - 1}" fill="var(--accent)" rx="1.5"/>`);
+    g += `<rect x="${xx + 1}" y="${T + (d.bonus - 1) * cellH + .5}" width="${Math.max(1, cw - 2)}" height="${cellH - 2}" fill="none" stroke="var(--gold)" stroke-width="1.5" rx="1.5"/>`;
+  });
+  g += `<rect x="${L}" y="${T}" width="${W - L - R}" height="${cellH * 45}" fill="transparent" class="hit"/></svg>`;
+  box.innerHTML = g;
+  const hit = box.querySelector(".hit");
+  hit.addEventListener("mousemove", e => {
+    const r = hit.getBoundingClientRect();
+    const i = Math.min(cols - 1, Math.floor((e.clientX - r.left) / r.width * cols));
+    const k = Math.min(45, Math.floor((e.clientY - r.top) / r.height * 45) + 1);
+    const d = rows[i];
+    const st = nums(d).includes(k) ? "당첨번호" : d.bonus === k ? "보너스" : "미출현";
+    showTip(e, `<b>${d.round}회</b> (${d.date}) · ${k}번: ${st}`);
+  });
+  hit.addEventListener("mouseleave", hideTip);
+}
+$("heatMode").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("heatMode").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  heatN = Math.min(N, +b.dataset.n); drawHeat();
+});
+const heatRO = new ResizeObserver(() => drawHeat());
+heatRO.observe($("heat"));
+(function heatSide() {
+  const bonus = {}; DRAWS.forEach(d => bonus[d.bonus] = (bonus[d.bonus] || 0) + 1);
+  const ending = {}; DRAWS.forEach(d => nums(d).forEach(x => ending[x % 10] = (ending[x % 10] || 0) + 1));
+  const decade = {}; DRAWS.forEach(d => nums(d).forEach(x => { const b = x <= 9 ? 0 : Math.floor(x / 10); decade[b] = (decade[b] || 0) + 1; }));
+  const topB = Object.entries(bonus).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const total = N * 6;
+  $("heatside").innerHTML =
+    `<div class="mini"><h3>보너스 번호 최다 출현</h3><div class="balls">${topB.map(([k]) => ball(+k, 1)).join("")}</div>
+      <div class="sub" style="font-size:12px;margin-top:4px">${topB.map(([k, v]) => `${k}번 ${v}회`).join(" · ")}</div></div>` +
+    miniBars("끝자리 분포 (당첨번호 기준)", ending, k => `끝자리 ${k}`, [0,1,2,3,4,5,6,7,8,9], total) +
+    miniBars("번호대 분포", decade, k => ["1~9", "10번대", "20번대", "30번대", "40~45"][k], [0,1,2,3,4], total);
+})();
 
 /* ---------- winning map ---------- */
 const MAP = /*__MAP__*/{};

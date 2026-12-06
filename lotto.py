@@ -38,7 +38,11 @@ STORES_PATH = DATA_DIR / "winning_stores.json"   # {회차: [1등 판매점, ...
 STORES2_PATH = DATA_DIR / "winning_stores_2.json"  # {회차: [2등 판매점, ...]} (최근 RANK2_ROUNDS회)
 RANK2_ROUNDS = 52
 FIELDS = ["round", "date", "n1", "n2", "n3", "n4", "n5", "n6", "bonus",
-          "first_winners", "first_prize"]
+          "first_winners", "first_prize",
+          "sales",                                   # 해당 회차 총 판매액(원)
+          "first_auto", "first_manual", "first_semi",  # 1등 자동/수동/반자동 건수
+          "second_winners", "second_prize"]
+EXTRA_FIELDS = FIELDS[11:]   # 나중에 추가된 항목 (예전 CSV에는 없음)
 NUMBERS = range(1, 46)
 TOTAL_COMBOS = math.comb(45, 6)  # 8,145,060
 
@@ -73,6 +77,12 @@ def fetch_draw(round_no=None):
         "bonus": d["bnsWnNo"],
         "first_winners": d["rnk1WnNope"],
         "first_prize": d["rnk1WnAmt"],
+        "sales": d.get("rlvtEpsdSumNtslAmt"),
+        "first_auto": d.get("winType1"),
+        "first_manual": d.get("winType2"),
+        "first_semi": d.get("winType3"),
+        "second_winners": d.get("rnk2WnNope"),
+        "second_prize": d.get("rnk2WnAmt"),
     }
 
 
@@ -82,7 +92,8 @@ def load_draws():
     with CSV_PATH.open(encoding="utf-8") as f:
         rows = []
         for r in csv.DictReader(f):
-            rows.append({k: (r[k] if k == "date" else int(r[k])) for k in FIELDS})
+            rows.append({k: (r.get(k) if k == "date" else
+                             int(r[k]) if r.get(k) not in (None, "") else None) for k in FIELDS})
     return sorted(rows, key=lambda r: r["round"])
 
 
@@ -104,7 +115,9 @@ def update(years=5):
 
     have = {r["round"]: r for r in load_draws()}
     have[latest["round"]] = latest
-    missing = [n for n in range(first_round, latest["round"]) if n not in have]
+    # 새 회차 + 예전에 받아서 추가 항목(판매액 등)이 비어 있는 회차
+    missing = [n for n in range(first_round, latest["round"])
+               if n not in have or any(have[n].get(k) is None for k in EXTRA_FIELDS)]
     print(f"최신 {latest['round']}회 ({latest['date']}) · 수집 대상 {first_round}~{latest['round']}회 "
           f"· 새로 받을 회차 {len(missing)}개")
     for i, n in enumerate(missing, 1):
