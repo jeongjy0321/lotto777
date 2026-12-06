@@ -35,6 +35,8 @@ STORE_API_URL = "https://www.dhlottery.co.kr/wnprchsplcsrch/selectLtWnShp.do"
 DATA_DIR = Path(__file__).parent / "data"
 CSV_PATH = DATA_DIR / "draws.csv"
 STORES_PATH = DATA_DIR / "winning_stores.json"   # {회차: [1등 판매점, ...]}
+STORES2_PATH = DATA_DIR / "winning_stores_2.json"  # {회차: [2등 판매점, ...]} (최근 RANK2_ROUNDS회)
+RANK2_ROUNDS = 52
 FIELDS = ["round", "date", "n1", "n2", "n3", "n4", "n5", "n6", "bonus",
           "first_winners", "first_prize"]
 NUMBERS = range(1, 46)
@@ -118,12 +120,13 @@ def update(years=5):
     save_draws(rows)
     print(f"저장: {CSV_PATH} ({len(rows)}회차, {rows[0]['date'] if rows else '-'} ~ {latest['date']})")
     update_stores([r["round"] for r in rows])
+    update_stores([r["round"] for r in rows][-RANK2_ROUNDS:], rank=2)
     return load_draws()
 
 
-def fetch_stores(round_no):
-    """해당 회차 1등 당첨 판매점 목록."""
-    items = get_list(f"{STORE_API_URL}?srchWnShpRnk=1&srchLtEpsd={round_no}&srchShpLctn=")
+def fetch_stores(round_no, rank=1):
+    """해당 회차 1등(또는 2등) 당첨 판매점 목록."""
+    items = get_list(f"{STORE_API_URL}?srchWnShpRnk={rank}&srchLtEpsd={round_no}&srchShpLctn=")
     return [{
         "id": x.get("ltShpId"),
         "name": (x.get("shpNm") or "").strip(),
@@ -134,20 +137,21 @@ def fetch_stores(round_no):
     } for x in items]
 
 
-def load_stores():
-    if STORES_PATH.exists():
-        return {int(k): v for k, v in json.loads(STORES_PATH.read_text(encoding="utf-8")).items()}
+def load_stores(rank=1):
+    path = STORES_PATH if rank == 1 else STORES2_PATH
+    if path.exists():
+        return {int(k): v for k, v in json.loads(path.read_text(encoding="utf-8")).items()}
     return {}
 
 
-def update_stores(rounds):
-    have = load_stores()
+def update_stores(rounds, rank=1):
+    have = load_stores(rank)
     missing = [n for n in rounds if n not in have]
     if missing:
-        print(f"1등 판매점: 새로 받을 회차 {len(missing)}개")
+        print(f"{rank}등 판매점: 새로 받을 회차 {len(missing)}개")
     for i, n in enumerate(missing, 1):
         try:
-            have[n] = fetch_stores(n)
+            have[n] = fetch_stores(n, rank)
         except Exception as e:
             print(f"  {n}회 판매점 조회 실패: {e}")
         if i % 20 == 0 or i == len(missing):
@@ -155,7 +159,7 @@ def update_stores(rounds):
         time.sleep(0.15)
     keep = {n: have[n] for n in sorted(rounds) if n in have}   # 분석 기간 밖 회차는 정리
     DATA_DIR.mkdir(exist_ok=True)
-    STORES_PATH.write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
+    (STORES_PATH if rank == 1 else STORES2_PATH).write_text(json.dumps(keep, ensure_ascii=False), encoding="utf-8")
     return keep
 
 
@@ -368,12 +372,34 @@ def top_stores(draws, limit=10):
             "top": ranked[:limit]}
 
 
+def map_data(draws):
+    """지도용 압축 데이터: 판매점 사전 + 회차별 [판매점id, 자동/수동] 목록."""
+    rounds = [r["round"] for r in draws]
+    s1, s2 = load_stores(1), load_stores(2)
+    shops, by_round = {}, {}
+    tcode = {"자동": "A", "수동": "M", "반자동": "S"}
+    for rank, src in ((1, s1), (2, s2)):
+        for n in rounds:
+            if n not in src:
+                continue
+            for x in src[n]:
+                sid = str(x["id"] or (x["name"] + x["addr"]))
+                lat, lng = x.get("lat"), x.get("lng")
+                shops.setdefault(sid, [x["name"], x["addr"], x["region"],
+                                       round(lat, 5) if lat else None, round(lng, 5) if lng else None])
+                by_round.setdefault(str(n), {"1": [], "2": []})[str(rank)].append([sid, tcode.get(x["type"], "")])
+    dates = {str(r["round"]): r["date"] for r in draws}
+    return {"shops": shops, "rounds": by_round, "dates": dates,
+            "rank2Rounds": sorted(int(n) for n in s2 if n in set(rounds))}
+
+
 # ───────────────────────── HTML 리포트 ─────────────────────────
 def write_html(draws, open_browser=True):
     template = (Path(__file__).parent / "report_template.html").read_text(encoding="utf-8")
     html = (template
             .replace("/*__DATA__*/[]", json.dumps(draws, ensure_ascii=False))
             .replace("/*__STORES__*/{}", json.dumps(top_stores(draws), ensure_ascii=False))
+            .replace("/*__MAP__*/{}", json.dumps(map_data(draws), ensure_ascii=False, separators=(",", ":")))
             .replace("/*__GENERATED__*/", datetime.now().strftime("%Y-%m-%d %H:%M")))
     out = Path(__file__).parent / "report.html"
     out.write_text(html, encoding="utf-8")

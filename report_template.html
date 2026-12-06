@@ -4,31 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>로또 6/45 분석 & 번호 추천</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
+  /* 다크 테마 고정: 깊은 차콜 바탕 + 블루 포인트 + 로또공 골드 */
   :root {
-    color-scheme: light;
-    --bg: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
-    --text-primary: #191919; --text-secondary: #666666; --grid: #ececec;
-    --accent: #257de0; --accent-2: #f47230; --muted-bar: #b6d5f8;
-    --ball-y: #fbc400; --ball-b: #69c8f2; --ball-r: #ff7272; --ball-g: #aaaaaa; --ball-n: #b0d840;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:where(:not([data-theme="light"])) {
-      color-scheme: dark;
-      --bg: #111111; --surface-1: #191919; --border: #2c2c2c;
-      --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
-      --accent: #338ced; --accent-2: #e76624; --muted-bar: #1b64be;
-    }
-  }
-  :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #111111; --surface-1: #191919; --border: #2c2c2c;
-    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
-    --accent: #338ced; --accent-2: #e76624; --muted-bar: #1b64be;
+    --bg: #0c0e12; --surface-1: #15181e; --surface-2: #1c2028; --border: #262b34;
+    --text-primary: #eceef1; --text-secondary: #98a1ad; --grid: #242932;
+    --accent: #4c9bf0; --accent-2: #ff8a3d; --gold: #f5c400; --muted-bar: #2b4d77;
+    --ball-y: #f2b705; --ball-b: #4fb6e8; --ball-r: #f06363; --ball-g: #8d939c; --ball-n: #9cc93a;
   }
   * { box-sizing: border-box; min-width: 0; }
+  body { background-image: radial-gradient(1200px 420px at 15% -10%, rgba(76,155,240,.16), transparent 70%),
+    radial-gradient(900px 380px at 95% -5%, rgba(245,196,0,.08), transparent 70%); background-repeat: no-repeat; }
+  /* map */
+  .mapgrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 14px; }
+  @media (min-width: 1100px) { .mapgrid { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); } }
+  #map { min-height: clamp(460px, 70vh, 760px); height: 100%; border-radius: 10px; border: 1px solid var(--border); background: #0a0c10; }
+  .mapside { display: flex; flex-direction: column; gap: 14px; }
+  .mapside h3 { font-size: 14px; margin: 0 0 8px; }
+  .regrow { display: grid; grid-template-columns: 62px minmax(0, 1fr) 70px; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+  .regrow .bars { display: flex; gap: 2px; height: 10px; }
+  .regrow .bars span { border-radius: 3px; height: 100%; }
+  .regrow .v { color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+  .winlist { max-height: 300px; overflow: auto; font-size: 13px; }
+  .winlist div { padding: 6px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .winlist div:hover b { color: var(--accent); }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface-2); color: var(--text-primary); }
+  .leaflet-popup-content { font: 13px/1.5 "Pretendard Variable", "Malgun Gothic", sans-serif; margin: 10px 14px; }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--text-secondary); }
+  .leaflet-control-attribution { background: rgba(12,14,18,.7) !important; color: #7d8590; }
+  .leaflet-control-attribution a { color: #9aa3ad; }
+  .leaflet-bar a { background: var(--surface-2); color: var(--text-primary); border-color: var(--border); }
   body { margin: 0; background: var(--bg); color: var(--text-primary); overflow-x: clip;
-    font: 16px/1.55 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+    font: 16px/1.55 "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
   .wrap { max-width: 1760px; margin: 0 auto; padding: clamp(16px, 2.5vw, 36px) clamp(12px, 2.5vw, 40px) 48px; }
   h1 { font-size: clamp(24px, 2.4vw, 34px); margin: 0 0 4px; line-height: 1.15; }
   h2 { font-size: 19px; margin: 0 0 4px; }
@@ -60,10 +73,10 @@
   td a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 3px; }
   td a:hover { color: var(--accent); }
   .sub { color: var(--text-secondary); font-size: 14px; }
-  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 1px 0 rgba(255,255,255,.03) inset, 0 8px 24px rgba(0,0,0,.25);
     padding: 20px; margin-top: 16px; }
   .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
-  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .tile { background: linear-gradient(180deg, var(--surface-2), var(--surface-1)); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
   .tile .label { color: var(--text-secondary); font-size: 13px; }
   .tile .value { font-size: 26px; font-weight: 700; margin-top: 2px; }
   .tile .note { color: var(--text-secondary); font-size: 12px; }
@@ -119,6 +132,29 @@
       <h2>최신 당첨번호</h2>
       <div class="sub" id="latestInfo"></div>
       <div class="balls" id="latestBalls" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2>1·2등 당첨 지도</h2>
+          <div class="sub" id="mapSub">매주 1등과 2등 당첨 복권이 팔린 판매점 위치입니다. 점을 누르면 판매점 정보가 나옵니다.</div>
+        </div>
+        <div class="row">
+          <select id="mapRound" aria-label="회차 선택"></select>
+          <button class="btn ghost" id="mapReset" style="padding:6px 12px">전국 보기</button>
+          <label class="chk"><input type="checkbox" id="show1" checked><span class="dot" style="background:var(--gold)"></span>1등</label>
+          <label class="chk"><input type="checkbox" id="show2" checked><span class="dot" style="background:var(--accent)"></span>2등</label>
+        </div>
+      </div>
+      <div class="mapgrid">
+        <div id="map"></div>
+        <div class="mapside">
+          <div class="tiles" id="mapTiles" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:10px"></div>
+          <div><h3>지역별 당첨 수</h3><div id="regions"></div></div>
+          <div><h3 id="winTitle">1등 판매점</h3><div class="winlist" id="winlist"></div></div>
+        </div>
+      </div>
     </div>
 
     <div class="card c7 fill">
@@ -365,6 +401,112 @@ if (STORES.top && STORES.top.length) {
 } else {
   $("storeSub").textContent = "판매점 데이터가 없습니다. python lotto.py update 를 실행하세요.";
 }
+
+/* ---------- winning map ---------- */
+const MAP = /*__MAP__*/{};
+(function initMap() {
+  if (!window.L || !MAP.rounds) { $("map").innerHTML = `<div class="sub" style="padding:20px">지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>`; return; }
+  const sel = $("mapRound");
+  const r2 = (MAP.rank2Rounds || []).slice().reverse();
+  const all1 = Object.keys(MAP.rounds).map(Number).sort((a, b) => b - a);
+  sel.innerHTML = r2.map(n => `<option value="${n}">${n}회 (${MAP.dates[n] || ""})</option>`).join("")
+    + `<option value="cum52">최근 ${r2.length}회 누적 (1·2등)</option>`
+    + `<option value="cum1">${all1.length}회 누적 (1등만)</option>`;
+  const map = L.map("map", { zoomSnap: 0.5, scrollWheelZoom: false });
+  const KOREA = [[33.1, 125.6], [38.5, 129.7]];
+  map.fitBounds(KOREA);
+  map.createPane("labels").style.zIndex = 350;
+  map.getPane("labels").style.pointerEvents = "none";
+  const mapRO = new ResizeObserver(() => map.invalidateSize());
+  mapRO.observe($("map"));
+  const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/";
+  L.tileLayer(ESRI + "World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 16, attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors'
+  }).addTo(map);
+  L.tileLayer(ESRI + "World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}", { maxZoom: 16, pane: "labels" }).addTo(map);
+  map.on("click", () => map.scrollWheelZoom.enable());
+  const layer = L.layerGroup().addTo(map);
+  const TYPE = { A: "자동", M: "수동", S: "반자동" };
+  const GOLD = "#f5c400", BLUE = "#4c9bf0";
+  const markers = {};
+
+  function collect(view) {
+    const rounds = view === "cum52" ? r2 : view === "cum1" ? all1 : [+view];
+    const ranks = view === "cum1" ? ["1"] : ["1", "2"];
+    const agg = {};  // id -> {w1, w2, types, rounds}
+    rounds.forEach(n => {
+      const e = MAP.rounds[n]; if (!e) return;
+      ranks.forEach(rk => (e[rk] || []).forEach(([id, t]) => {
+        const a = agg[id] || (agg[id] = { id, w1: 0, w2: 0, types: [], rs: [] });
+        a["w" + rk]++; a.types.push(t); a.rs.push(n);
+      }));
+    });
+    return { list: Object.values(agg), cumulative: rounds.length > 1, ranks };
+  }
+
+  function render() {
+    const view = sel.value, show1 = $("show1").checked, show2 = $("show2").checked;
+    const { list, cumulative, ranks } = collect(view);
+    $("show2").disabled = !ranks.includes("2");
+    layer.clearLayers();
+    for (const k in markers) delete markers[k];
+    let c1 = 0, c2 = 0, online1 = 0, online2 = 0;
+    const regions = {};
+    // 2등을 먼저, 1등을 위에 그림
+    const ordered = list.slice().sort((a, b) => (a.w1 > 0) - (b.w1 > 0) || (a.w1 + a.w2) - (b.w1 + b.w2));
+    ordered.forEach(a => {
+      const [name, addr, region, lat, lng] = MAP.shops[a.id];
+      c1 += a.w1; c2 += a.w2;
+      if (lat == null) { online1 += a.w1; online2 += a.w2; return; }
+      const rg = regions[region] || (regions[region] = { w1: 0, w2: 0 });
+      rg.w1 += a.w1; rg.w2 += a.w2;
+      const isFirst = a.w1 > 0;
+      if ((isFirst && !show1) || (!isFirst && !show2)) return;
+      if (isFirst && !show1 && !show2) return;
+      const n = cumulative ? (isFirst ? a.w1 : a.w2) : 1;
+      const radius = (isFirst ? 7 : 4.5) + (cumulative ? Math.sqrt(n - 1) * 3 : 0);
+      const color = isFirst ? GOLD : BLUE;
+      const tc = {}; a.types.forEach(t => tc[t] = (tc[t] || 0) + 1);
+      const types = Object.entries(tc).map(([t, c]) => `${TYPE[t] || "기타"} ${c}`).join(" · ");
+      const m = L.circleMarker([lat, lng], { radius, color: "#0c0e12", weight: 1.5, fillColor: color, fillOpacity: isFirst ? .95 : .75 })
+        .bindPopup(`<b>${esc(name)}</b><br><span style="color:var(--text-secondary)">${esc(addr)}</span><br>`
+          + (a.w1 ? `<span style="color:${GOLD}">● 1등 ${a.w1}회</span> ` : "") + (a.w2 ? `<span style="color:${BLUE}">● 2등 ${a.w2}회</span>` : "")
+          + `<br><span style="color:var(--text-secondary)">${types}${cumulative ? " · 최근 " + Math.max(...a.rs) + "회" : ""}</span>`)
+        .addTo(layer);
+      markers[a.id] = m;
+    });
+
+    const label = view === "cum52" ? `최근 ${r2.length}회 누적` : view === "cum1" ? `${all1.length}회 누적` : `${view}회`;
+    $("mapTiles").innerHTML = [
+      [`${label} 1등`, `${c1}건`], [ranks.includes("2") ? "2등" : "2등 (해당 없음)", ranks.includes("2") ? `${c2}건` : "-"],
+      ["인터넷 구매", `${online1 + online2}건`],
+    ].map(([l, v]) => `<div class="tile" style="padding:12px"><div class="label">${l}</div><div class="value" style="font-size:22px">${v}</div></div>`).join("");
+
+    const rows = Object.entries(regions).sort((a, b) => (b[1].w1 * 1000 + b[1].w2) - (a[1].w1 * 1000 + a[1].w2));
+    const rmax = Math.max(1, ...rows.map(([, v]) => v.w1 + v.w2));
+    $("regions").innerHTML = rows.map(([r, v]) => `<div class="regrow"><span>${esc(r)}</span>
+      <div class="bars">${v.w1 ? `<span style="width:${v.w1 / rmax * 100}%;background:${GOLD}"></span>` : ""}${v.w2 ? `<span style="width:${v.w2 / rmax * 100}%;background:${BLUE}"></span>` : ""}</div>
+      <span class="v">${v.w1 ? "1등 " + v.w1 : ""}${v.w1 && v.w2 ? " · " : ""}${v.w2 ? "2등 " + v.w2 : ""}</span></div>`).join("")
+      || `<div class="sub">데이터 없음</div>`;
+
+    const firsts = list.filter(a => a.w1 > 0).sort((a, b) => b.w1 - a.w1 || Math.max(...b.rs) - Math.max(...a.rs));
+    $("winTitle").textContent = cumulative ? `1등 판매점 (${firsts.length}곳, 많은 순)` : `${view}회 1등 판매점 (${firsts.length}곳)`;
+    $("winlist").innerHTML = firsts.slice(0, 200).map(a => {
+      const [name, addr] = MAP.shops[a.id];
+      return `<div data-id="${esc(a.id)}"><b>${esc(name)}</b>${cumulative ? ` <span class="badge">1등 ${a.w1}회</span>` : ""}<br><span class="sub">${esc(addr)}</span></div>`;
+    }).join("");
+  }
+  $("winlist").addEventListener("click", e => {
+    const d = e.target.closest("[data-id]"); if (!d) return;
+    const m = markers[d.dataset.id];
+    if (m) { map.flyTo(m.getLatLng(), 14, { duration: .6 }); m.openPopup(); }
+  });
+  $("mapReset").addEventListener("click", () => { map.closePopup(); map.flyToBounds(KOREA, { duration: .6 }); });
+  sel.addEventListener("change", render);
+  $("show1").addEventListener("change", render);
+  $("show2").addEventListener("change", render);
+  render();
+})();
 
 /* ---------- recommender ---------- */
 const STRATEGIES = { balanced: [.4, .4, .2], hot: [.3, .7, 0], cold: [.2, 0, .8], random: [0, 0, 0] };
