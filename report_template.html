@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로또 6/45 분석 & 번호 추천</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+    --text-primary: #191919; --text-secondary: #666666; --grid: #ececec;
+    --accent: #257de0; --accent-2: #f47230; --muted-bar: #b6d5f8;
+    --ball-y: #fbc400; --ball-b: #69c8f2; --ball-r: #ff7272; --ball-g: #aaaaaa; --ball-n: #b0d840;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --bg: #111111; --surface-1: #191919; --border: #2c2c2c;
+      --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+      --accent: #338ced; --accent-2: #e76624; --muted-bar: #1b64be;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #111111; --surface-1: #191919; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+    --accent: #338ced; --accent-2: #e76624; --muted-bar: #1b64be;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--text-primary); overflow-x: clip;
+    font: 16px/1.55 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  .wrap { max-width: 1760px; margin: 0 auto; padding: clamp(16px, 2.5vw, 36px) clamp(12px, 2.5vw, 40px) 48px; }
+  h1 { font-size: clamp(24px, 2.4vw, 34px); margin: 0 0 4px; line-height: 1.15; }
+  h2 { font-size: 19px; margin: 0 0 4px; }
+  .dash { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+  .dash > * { grid-column: span 12; margin-top: 0; }
+  @media (min-width: 1100px) {
+    .c3 { grid-column: span 3; } .c4 { grid-column: span 4; } .c5 { grid-column: span 5; }
+    .c6 { grid-column: span 6; } .c7 { grid-column: span 7; } .c8 { grid-column: span 8; }
+  }
+  @media (min-width: 700px) and (max-width: 1099px) { .m6 { grid-column: span 6; } }
+  .card.fill { display: flex; flex-direction: column; }
+  .dash > .card { margin-top: 0; }
+  .hotcold { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px;
+    margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .patterns4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; margin-top: 14px; }
+  .storebar { height: 8px; border-radius: 4px; background: var(--accent); }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--grid);
+    color: var(--text-secondary); margin-left: 6px; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  @media (max-width: 700px) {
+    .opt { display: none; }
+    .storebar-wrap { display: none; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .tile .value { font-size: 20px; }
+    .card { padding: 14px; }
+    .ball { width: 32px; height: 32px; font-size: 13px; }
+    .ball.sm { width: 24px; height: 24px; font-size: 11px; }
+  }
+  td a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 3px; }
+  td a:hover { color: var(--accent); }
+  .sub { color: var(--text-secondary); font-size: 14px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; margin-top: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .tile .label { color: var(--text-secondary); font-size: 13px; }
+  .tile .value { font-size: 26px; font-weight: 700; margin-top: 2px; }
+  .tile .note { color: var(--text-secondary); font-size: 12px; }
+  .balls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .ball { width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center;
+    justify-content: center; font-weight: 700; font-size: 14px; color: #fff;
+    text-shadow: 0 1px 1px rgba(0,0,0,.35); flex: none; }
+  .ball.sm { width: 28px; height: 28px; font-size: 12px; }
+  .plus { color: var(--text-secondary); margin: 0 2px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--text-primary); padding: 6px 12px;
+    font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  svg text { fill: var(--text-secondary); font-size: 11px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .mini h3 { font-size: 14px; margin: 0 0 6px; }
+  .tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+    padding: 6px 10px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .08s;
+    white-space: nowrap; z-index: 10; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .picker { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; max-width: 440px; }
+  .picker button { aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+  .picker button.fix { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .picker button.ex { background: var(--grid); color: var(--text-secondary); text-decoration: line-through; }
+  select, input[type=number] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary); }
+  .btn { font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--accent); color: #fff; }
+  .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border); font-weight: 500; }
+  .rec { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .rec .tag { width: 22px; font-weight: 700; color: var(--text-secondary); }
+  .rec .meta { color: var(--text-secondary); font-size: 13px; }
+  .warn { background: color-mix(in srgb, var(--accent-2) 12%, var(--surface-1)); border-color: color-mix(in srgb, var(--accent-2) 35%, var(--border)); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  footer { margin-top: 24px; color: var(--text-secondary); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>로또 6/45 분석 & 번호 추천</h1>
+  <div class="sub" id="range"></div>
+
+  <div class="dash">
+    <div class="c8 tiles" id="tiles"></div>
+    <div class="card c4">
+      <h2>최신 당첨번호</h2>
+      <div class="sub" id="latestInfo"></div>
+      <div class="balls" id="latestBalls" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card c7 fill">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2 id="freqTitle">번호별 출현 횟수</h2>
+          <div class="sub" id="freqSub"></div>
+        </div>
+        <div class="seg" id="freqMode">
+          <button data-m="all" class="on">전체 기간</button>
+          <button data-m="recent">최근 52회</button>
+          <button data-m="gap">미출현 기간</button>
+        </div>
+      </div>
+      <div class="legend" style="margin-top:10px" id="freqLegend"></div>
+      <div id="freqChart" style="margin-top:8px;position:relative;flex:1;min-height:260px"></div>
+      <div class="hotcold" id="hotcold"></div>
+    </div>
+
+    <div class="card c5">
+      <h2>번호 추천</h2>
+      <div class="sub">통계 가중치로 번호를 뽑은 뒤, 과거에 흔하지 않았던 형태(홀짝 쏠림, 연속번호 과다, 합계 극단, 과거 당첨조합 등)를 걸러냅니다.</div>
+      <div class="row" style="margin-top:14px">
+        <label>전략
+          <select id="strategy">
+            <option value="balanced">균형 (장기+최근+미출현)</option>
+            <option value="hot">핫 (최근 자주 나온 번호)</option>
+            <option value="cold">콜드 (오래 안 나온 번호)</option>
+            <option value="random">완전 무작위 + 필터</option>
+          </select>
+        </label>
+        <label>세트 수 <input type="number" id="count" min="1" max="20" value="5" style="width:64px"></label>
+        <button class="btn" id="go">추천 받기</button>
+        <button class="btn ghost" id="resetPick">초기화</button>
+      </div>
+      <div class="sub" style="margin-top:12px">번호를 한 번 누르면 <b style="color:var(--accent)">고정</b>, 두 번 누르면 <b>제외</b>, 세 번 누르면 해제됩니다. (고정은 최대 5개)</div>
+      <div class="picker" id="picker" style="margin-top:8px"></div>
+      <div id="recs" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h2>조합 패턴 분포</h2>
+      <div class="sub">당첨 조합 6개 번호의 형태별로 몇 회 나왔는지 보여줍니다.</div>
+      <div class="patterns4" id="patterns"></div>
+    </div>
+
+    <div class="card c7">
+      <h2>1등 최다 배출 판매점 TOP 10</h2>
+      <div class="sub" id="storeSub"></div>
+      <div class="scroll"><table id="stores" style="margin-top:8px"></table></div>
+    </div>
+    <div class="card c5">
+      <h2>최근 당첨번호</h2>
+      <table id="recent"></table>
+    </div>
+  </div>
+
+  <div class="dash">
+    <div class="card c4 m6">
+      <h2>함께 자주 나온 번호쌍</h2>
+      <table id="pairs"></table>
+    </div>
+    <div class="card warn c8">
+      <h2>꼭 알아두세요</h2>
+      <div id="disclaimer"></div>
+    </div>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const DRAWS = /*__DATA__*/[];
+const GENERATED = "/*__GENERATED__*/";
+const STORES = /*__STORES__*/{};
+const TOTAL = 8145060;
+const N = DRAWS.length;
+const RECENT = Math.min(52, N);
+const NUMS = Array.from({length: 45}, (_, i) => i + 1);
+const nums = d => [d.n1, d.n2, d.n3, d.n4, d.n5, d.n6];
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("ko-KR");
+
+/* ---------- analysis ---------- */
+const freq = Object.fromEntries(NUMS.map(k => [k, 0]));
+const recentFreq = Object.fromEntries(NUMS.map(k => [k, 0]));
+const lastSeen = {};
+DRAWS.forEach((d, i) => nums(d).forEach(x => { freq[x]++; lastSeen[x] = i; if (i >= N - RECENT) recentFreq[x]++; }));
+const gap = Object.fromEntries(NUMS.map(k => [k, k in lastSeen ? N - 1 - lastSeen[k] : N]));
+const expected = N * 6 / 45;
+const chi2 = NUMS.reduce((s, k) => s + (freq[k] - expected) ** 2 / expected, 0);
+const sums = DRAWS.map(d => nums(d).reduce((a, b) => a + b, 0)).sort((a, b) => a - b);
+const pct = q => sums[Math.min(sums.length - 1, Math.floor(q * sums.length))];
+const SUM_LO = pct(.1), SUM_HI = pct(.9);
+const pastCombos = new Set(DRAWS.map(d => nums(d).sort((a, b) => a - b).join(",")));
+const countBy = f => { const c = {}; DRAWS.forEach(d => { const k = f(nums(d).sort((a, b) => a - b)); c[k] = (c[k] || 0) + 1; }); return c; };
+const consecOf = c => c.slice(1).filter((x, i) => x - c[i] === 1).length;
+const pairs = {};
+DRAWS.forEach(d => { const c = nums(d).sort((a, b) => a - b);
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) { const k = c[i] + "-" + c[j]; pairs[k] = (pairs[k] || 0) + 1; } });
+
+/* ---------- helpers ---------- */
+function ballColor(n) {
+  return n <= 10 ? "var(--ball-y)" : n <= 20 ? "var(--ball-b)" : n <= 30 ? "var(--ball-r)" : n <= 40 ? "var(--ball-g)" : "var(--ball-n)";
+}
+function ball(n, sm) { return `<span class="ball${sm ? " sm" : ""}" style="background:${ballColor(n)}">${n}</span>`; }
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY - 38) + "px"; }
+function hideTip() { tip.style.opacity = 0; }
+
+/* ---------- header ---------- */
+const first = DRAWS[0], last = DRAWS[N - 1];
+$("range").textContent = `${first.round}회 ~ ${last.round}회 · ${first.date} ~ ${last.date} · 총 ${N}회 추첨 데이터 (동행복권 공식 결과)`;
+const chiOk = chi2 < 60.48;
+$("tiles").innerHTML = [
+  ["분석한 추첨 수", `${N}회`, `약 ${Math.round(N / 52)}년치`],
+  ["1등 확률 (모든 조합 동일)", "1 / 8,145,060", "6개 번호 모두 일치"],
+  ["번호 하나가 나올 확률", "13.33%", "회차마다 6/45"],
+  ["균등성 검정 χ²", chi2.toFixed(1), chiOk ? "기준 60.48 미만: 무작위 수준의 편차" : "기준 60.48 초과: 편차 큼"],
+].map(([l, v, n]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+
+$("latestInfo").textContent = `${last.round}회 · ${last.date} 추첨 · 1등 ${fmt(last.first_winners)}명 · 1인당 ${fmt(last.first_prize)}원`;
+$("latestBalls").innerHTML = nums(last).map(n => ball(n)).join("") + `<span class="plus">+</span>` + ball(last.bonus);
+
+/* ---------- frequency chart ---------- */
+function freqChart(mode) {
+  const data = mode === "all" ? freq : mode === "recent" ? recentFreq : gap;
+  const exp = mode === "all" ? expected : mode === "recent" ? RECENT * 6 / 45 : null;
+  const box = $("freqChart");
+  const W = Math.max(300, box.clientWidth), H = Math.max(240, box.clientHeight), L = 34, R = 8, T = 10, B = 26;
+  const max = Math.max(...Object.values(data), exp || 0);
+  const yMax = Math.ceil(max / 5) * 5 || 5;
+  const bw = (W - L - R) / 45;
+  const y = v => T + (H - T - B) * (1 - v / yMax);
+  const sorted = [...NUMS].sort((a, b) => data[b] - data[a]);
+  const top = new Set(sorted.slice(0, 5));
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="position:absolute;inset:0" role="img" aria-label="번호별 막대 그래프">`;
+  for (let t = 0; t <= yMax; t += yMax / 5) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/>`;
+    s += `<text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${Math.round(t)}</text>`;
+  }
+  NUMS.forEach((k, i) => {
+    const x = L + i * bw, v = data[k], h = Math.max(0, y(0) - y(v));
+    const fill = top.has(k) ? "var(--accent)" : "var(--muted-bar)";
+    s += `<path d="M${x + 2},${y(0)} v${-Math.max(0, h - 3)} q0,-3 3,-3 h${bw - 10} q3,0 3,3 v${Math.max(0, h - 3)} z" fill="${fill}"/>`;
+    if (bw >= 14 || k % 5 === 0 || k === 1) s += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${k}</text>`;
+    s += `<rect x="${x}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-k="${k}"/>`;
+  });
+  if (exp) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(exp)}" y2="${y(exp)}" stroke="var(--accent-2)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  }
+  s += `</svg>`;
+  $("freqChart").innerHTML = s;
+  const unit = mode === "gap" ? "회째 미출현" : "회";
+  $("freqChart").querySelectorAll("rect[data-k]").forEach(r => {
+    const k = +r.dataset.k;
+    r.addEventListener("mousemove", e => {
+      let h = `<b>${k}번</b> · ${data[k]}${unit}`;
+      if (mode !== "gap") h += ` (${(data[k] / (mode === "all" ? N : RECENT) * 100).toFixed(1)}%)`;
+      showTip(e, h);
+    });
+    r.addEventListener("mouseleave", hideTip);
+  });
+  const titles = { all: "번호별 출현 횟수 (전체 기간)", recent: `번호별 출현 횟수 (최근 ${RECENT}회)`, gap: "번호별 미출현 기간" };
+  const subs = {
+    all: `기대값은 번호당 ${expected.toFixed(1)}회입니다. 진한 막대는 상위 5개 번호입니다.`,
+    recent: `최근 ${RECENT}회(약 1년) 기준 기대값은 ${(RECENT * 6 / 45).toFixed(1)}회입니다. 진한 막대는 상위 5개 번호입니다.`,
+    gap: "마지막으로 나온 뒤 몇 회째 안 나오고 있는지 보여줍니다. 진한 막대는 가장 오래된 5개 번호입니다.",
+  };
+  $("freqTitle").textContent = titles[mode];
+  $("freqSub").textContent = subs[mode];
+  $("freqLegend").innerHTML = `<span><i style="background:var(--accent)"></i>상위 5개</span><span><i style="background:var(--muted-bar)"></i>나머지</span>`
+    + (exp ? `<span><i style="background:var(--accent-2);height:2px;vertical-align:3px"></i>기대값</span>` : "");
+}
+let freqMode = "all";
+$("freqMode").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("freqMode").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  freqMode = b.dataset.m; freqChart(freqMode);
+});
+const freqRO = new ResizeObserver(() => freqChart(freqMode));
+freqRO.observe($("freqChart"));
+
+/* hot / cold summary under the chart */
+const listBalls = (arr, f) => `<div class="balls">${arr.map(k => `<span title="${f(k)}">${ball(k, 1)}</span>`).join("")}</div>`;
+const byDesc = d => [...NUMS].sort((a, b) => d[b] - d[a] || a - b);
+$("hotcold").innerHTML = [
+  ["전체 기간 최다", byDesc(freq).slice(0, 7), k => `${freq[k]}회`],
+  ["전체 기간 최소", byDesc(freq).reverse().slice(0, 7), k => `${freq[k]}회`],
+  [`최근 ${RECENT}회 핫`, byDesc(recentFreq).slice(0, 7), k => `${recentFreq[k]}회`],
+  ["가장 오래 안 나옴", byDesc(gap).slice(0, 7), k => `${gap[k]}회째`],
+].map(([t, arr, f]) => `<div><div class="sub" style="margin-bottom:6px">${t}</div>${listBalls(arr, f)}
+  <div class="sub" style="font-size:12px;margin-top:4px">${arr.map(f).join(" · ")}</div></div>`).join("");
+
+/* ---------- pattern mini charts ---------- */
+function miniBars(title, counts, labelFn, keys) {
+  const max = Math.max(...keys.map(k => counts[k] || 0));
+  const W = 300, rowH = 22, L = 70, H = keys.length * rowH;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  keys.forEach((k, i) => {
+    const v = counts[k] || 0, w = max ? (W - L - 95) * v / max : 0, yy = i * rowH;
+    s += `<text x="${L - 8}" y="${yy + 15}" text-anchor="end">${labelFn(k)}</text>`;
+    s += `<rect x="${L}" y="${yy + 4}" width="${Math.max(w, 1)}" height="${rowH - 8}" rx="3" fill="var(--accent)"/>`;
+    s += `<text x="${L + w + 6}" y="${yy + 15}">${v}회 · ${(v / N * 100).toFixed(1)}%</text>`;
+  });
+  return `<div class="mini"><h3>${title}</h3>${s}</svg></div>`;
+}
+const sumBins = {}; const binKeys = [];
+for (let b = 40; b <= 240; b += 20) { binKeys.push(b); sumBins[b] = 0; }
+sums.forEach(v => { const b = Math.max(40, Math.min(240, Math.floor(v / 20) * 20)); sumBins[b]++; });
+$("patterns").innerHTML =
+  miniBars("홀수 : 짝수", countBy(c => c.filter(x => x % 2).length), k => `${k} : ${6 - k}`, [0,1,2,3,4,5,6]) +
+  miniBars("저번호(1~22) : 고번호(23~45)", countBy(c => c.filter(x => x <= 22).length), k => `${k} : ${6 - k}`, [0,1,2,3,4,5,6]) +
+  miniBars("연속번호 쌍 개수", countBy(consecOf), k => `${k}쌍`, [0,1,2,3,4]) +
+  miniBars(`번호 합계 (중간 80%: ${SUM_LO}~${SUM_HI})`, sumBins, k => `${k}~${k + 19}`, binKeys.filter(k => sumBins[k] || (k > sums[0] && k < sums[sums.length-1])));
+
+/* ---------- pairs & recent ---------- */
+const topPairs = Object.entries(pairs).sort((a, b) => b[1] - a[1]).slice(0, 10);
+$("pairs").innerHTML = `<tr><th>번호쌍</th><th>함께 나온 횟수</th></tr>` +
+  topPairs.map(([p, c]) => `<tr><td><div class="balls">${p.split("-").map(x => ball(+x, 1)).join("")}</div></td><td class="num">${c}회</td></tr>`).join("");
+$("recent").innerHTML = `<tr><th>회차</th><th>당첨번호 + 보너스</th></tr>` +
+  DRAWS.slice(-10).reverse().map(d => `<tr><td class="num">${d.round}회<br><span class="sub">${d.date}</span></td>
+    <td><div class="balls">${nums(d).map(n => ball(n, 1)).join("")}<span class="plus">+</span>${ball(d.bonus, 1)}</div></td></tr>`).join("");
+
+/* ---------- winning stores ---------- */
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+if (STORES.top && STORES.top.length) {
+  const sMax = STORES.top[0].wins;
+  $("storeSub").textContent = `분석 기간(${N}회) 1등 당첨 ${fmt(STORES.totalWinners)}건 중 오프라인 판매점 기준 순위입니다. `
+    + `인터넷 구매 1등은 ${STORES.online}건으로 별도입니다. 주소를 누르면 네이버 지도에서 열립니다.`;
+  $("stores").innerHTML = `<tr><th>순위</th><th>판매점 / 주소</th><th style="width:30%">1등 횟수</th><th class="opt">자동·수동</th><th class="opt">최근 1등</th></tr>` +
+    STORES.top.map((a, i) => {
+      const kinds = [a.auto && `자동 ${a.auto}`, a.manual && `수동 ${a.manual}`, a.semi && `반자동 ${a.semi}`].filter(Boolean).join(" · ");
+      const lastR = Math.max(...a.rounds);
+      return `<tr><td class="num"><b>${i + 1}</b></td>
+        <td><b>${esc(a.name)}</b><span class="badge">${esc(a.region)}</span><br>
+          <a class="sub" href="https://map.naver.com/p/search/${encodeURIComponent(a.addr)}" target="_blank" rel="noopener">${esc(a.addr)}</a></td>
+        <td><div class="row" style="gap:8px;flex-wrap:nowrap"><div style="flex:1" class="storebar-wrap"><div class="storebar" style="width:${a.wins / sMax * 100}%"></div></div><b class="num" style="white-space:nowrap">${a.wins}회</b></div></td>
+        <td class="sub opt" style="white-space:nowrap">${kinds}</td>
+        <td class="num sub opt" style="white-space:nowrap">${lastR}회</td></tr>`;
+    }).join("");
+} else {
+  $("storeSub").textContent = "판매점 데이터가 없습니다. python lotto.py update 를 실행하세요.";
+}
+
+/* ---------- recommender ---------- */
+const STRATEGIES = { balanced: [.4, .4, .2], hot: [.3, .7, 0], cold: [.2, 0, .8], random: [0, 0, 0] };
+const fMax = Math.max(...Object.values(freq)) || 1, rMax = Math.max(...Object.values(recentFreq)) || 1, gMax = Math.max(...Object.values(gap)) || 1;
+function weights(strategy) {
+  const [wf, wr, wg] = STRATEGIES[strategy];
+  return Object.fromEntries(NUMS.map(k => [k, 1 + wf * freq[k] / fMax + wr * recentFreq[k] / rMax + wg * gap[k] / gMax]));
+}
+function passes(c) {
+  const odd = c.filter(x => x % 2).length, low = c.filter(x => x <= 22).length, s = c.reduce((a, b) => a + b, 0);
+  return odd >= 2 && odd <= 4 && low >= 2 && low <= 4 && consecOf(c) <= 1 && s >= SUM_LO && s <= SUM_HI
+    && new Set(c.map(x => Math.floor(x / 10))).size >= 3 && new Set(c.map(x => x % 10)).size >= 5
+    && !pastCombos.has(c.join(","));
+}
+function pick(pool, k) {
+  const p = { ...pool }, out = [];
+  for (let i = 0; i < k; i++) {
+    const keys = Object.keys(p); if (!keys.length) break;
+    const total = keys.reduce((s, x) => s + p[x], 0);
+    let r = Math.random() * total;
+    for (const x of keys) { r -= p[x]; if (r <= 0) { out.push(+x); delete p[x]; break; } }
+  }
+  return out;
+}
+const state = {}; // num -> "fix" | "ex"
+function renderPicker() {
+  $("picker").innerHTML = NUMS.map(k => `<button data-k="${k}" class="${state[k] || ""}" aria-label="${k}번">${k}</button>`).join("");
+}
+$("picker").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const k = +b.dataset.k;
+  const fixedCount = NUMS.filter(n => state[n] === "fix").length;
+  if (!state[k]) { if (fixedCount < 5) state[k] = "fix"; else state[k] = "ex"; }
+  else if (state[k] === "fix") state[k] = "ex";
+  else delete state[k];
+  renderPicker();
+});
+$("resetPick").addEventListener("click", () => { for (const k in state) delete state[k]; renderPicker(); });
+renderPicker();
+
+function recommend() {
+  const strategy = $("strategy").value;
+  const count = Math.max(1, Math.min(20, +$("count").value || 5));
+  const fixed = NUMS.filter(n => state[n] === "fix");
+  const w = weights(strategy);
+  NUMS.forEach(n => { if (state[n]) delete w[n]; });
+  const results = [];
+  for (let t = 0; t < 200000 && results.length < count; t++) {
+    const c = [...fixed, ...pick(w, 6 - fixed.length)].sort((a, b) => a - b);
+    if (c.length !== 6 || !passes(c)) continue;
+    if (results.some(r => r.join() === c.join())) continue;
+    if (results.every(r => r.filter(x => c.includes(x)).length <= 2 + fixed.length)) results.push(c);
+  }
+  if (!results.length) {
+    $("recs").innerHTML = `<div class="sub">조건을 만족하는 조합을 찾지 못했습니다. 고정/제외 번호를 줄여 보세요.</div>`;
+    return;
+  }
+  $("recs").innerHTML = results.map((c, i) => {
+    const odd = c.filter(x => x % 2).length, s = c.reduce((a, b) => a + b, 0);
+    const lf = c.reduce((a, x) => a + freq[x], 0);
+    return `<div class="rec"><span class="tag">${String.fromCharCode(65 + i)}</span>
+      <div class="balls">${c.map(n => ball(n)).join("")}</div>
+      <span class="meta">합 ${s} · 홀짝 ${odd}:${6 - odd} · 기간 내 출현 합계 ${lf}회</span></div>`;
+  }).join("") + `<div class="sub" style="margin-top:10px">버튼을 누를 때마다 새로 뽑습니다.</div>`;
+}
+$("go").addEventListener("click", recommend);
+recommend();
+
+/* ---------- disclaimer ---------- */
+$("disclaimer").innerHTML = `
+  <p>로또는 매 회 독립적인 무작위 추첨입니다. 과거에 많이 나온 번호든 오래 안 나온 번호든 다음 회차에 나올 확률은 똑같이 <b>6/45 (13.33%)</b>이고,
+  어떤 6개 조합이든 1등 확률은 <b>1 / 8,145,060</b>입니다.</p>
+  <p>실제로 이 기간 데이터의 균등성 검정 결과(χ² = ${chi2.toFixed(1)}, 기준 60.48)를 보면 번호별 출현 차이는 ${chiOk ? "무작위로 생기는 범위 안에 있습니다" : "무작위 범위를 다소 벗어나지만, 그래도 미래를 예측할 근거로 보긴 어렵습니다"}.
+  이 페이지의 추천은 과거 당첨 조합과 '비슷한 형태'를 골라 줄 뿐, 당첨 확률을 높이지 않습니다. 재미로만 이용하세요.</p>`;
+$("foot").textContent = `데이터: 동행복권 공식 당첨결과 · 생성 ${GENERATED} · python lotto.py html 로 최신 데이터 반영`;
+</script>
+</body>
+</html>

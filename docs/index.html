@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로또 6/45 분석 & 번호 추천</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4; --surface-1: #ffffff; --border: #e4e4e0;
+    --text-primary: #191919; --text-secondary: #666666; --grid: #ececec;
+    --accent: #257de0; --accent-2: #f47230; --muted-bar: #b6d5f8;
+    --ball-y: #fbc400; --ball-b: #69c8f2; --ball-r: #ff7272; --ball-g: #aaaaaa; --ball-n: #b0d840;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --bg: #111111; --surface-1: #191919; --border: #2c2c2c;
+      --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+      --accent: #338ced; --accent-2: #e76624; --muted-bar: #1b64be;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #111111; --surface-1: #191919; --border: #2c2c2c;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+    --accent: #338ced; --accent-2: #e76624; --muted-bar: #1b64be;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--text-primary); overflow-x: clip;
+    font: 16px/1.55 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+  .wrap { max-width: 1760px; margin: 0 auto; padding: clamp(16px, 2.5vw, 36px) clamp(12px, 2.5vw, 40px) 48px; }
+  h1 { font-size: clamp(24px, 2.4vw, 34px); margin: 0 0 4px; line-height: 1.15; }
+  h2 { font-size: 19px; margin: 0 0 4px; }
+  .dash { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+  .dash > * { grid-column: span 12; margin-top: 0; }
+  @media (min-width: 1100px) {
+    .c3 { grid-column: span 3; } .c4 { grid-column: span 4; } .c5 { grid-column: span 5; }
+    .c6 { grid-column: span 6; } .c7 { grid-column: span 7; } .c8 { grid-column: span 8; }
+  }
+  @media (min-width: 700px) and (max-width: 1099px) { .m6 { grid-column: span 6; } }
+  .card.fill { display: flex; flex-direction: column; }
+  .dash > .card { margin-top: 0; }
+  .hotcold { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px;
+    margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .patterns4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; margin-top: 14px; }
+  .storebar { height: 8px; border-radius: 4px; background: var(--accent); }
+  .badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--grid);
+    color: var(--text-secondary); margin-left: 6px; white-space: nowrap; }
+  .scroll { overflow-x: auto; }
+  @media (max-width: 700px) {
+    .opt { display: none; }
+    .storebar-wrap { display: none; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .tile .value { font-size: 20px; }
+    .card { padding: 14px; }
+    .ball { width: 32px; height: 32px; font-size: 13px; }
+    .ball.sm { width: 24px; height: 24px; font-size: 11px; }
+  }
+  td a { color: inherit; text-decoration-color: var(--border); text-underline-offset: 3px; }
+  td a:hover { color: var(--accent); }
+  .sub { color: var(--text-secondary); font-size: 14px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; margin-top: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
+  .tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .tile .label { color: var(--text-secondary); font-size: 13px; }
+  .tile .value { font-size: 26px; font-weight: 700; margin-top: 2px; }
+  .tile .note { color: var(--text-secondary); font-size: 12px; }
+  .balls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .ball { width: 38px; height: 38px; border-radius: 50%; display: inline-flex; align-items: center;
+    justify-content: center; font-weight: 700; font-size: 14px; color: #fff;
+    text-shadow: 0 1px 1px rgba(0,0,0,.35); flex: none; }
+  .ball.sm { width: 28px; height: 28px; font-size: 12px; }
+  .plus { color: var(--text-secondary); margin: 0 2px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--text-primary); padding: 6px 12px;
+    font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--border); }
+  .seg button.on { background: var(--accent); color: #fff; }
+  svg text { fill: var(--text-secondary); font-size: 11px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+  .mini h3 { font-size: 14px; margin: 0 0 6px; }
+  .tip { position: fixed; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+    padding: 6px 10px; border-radius: 6px; font-size: 12px; opacity: 0; transition: opacity .08s;
+    white-space: nowrap; z-index: 10; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-secondary); font-weight: 600; font-size: 13px; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .picker { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; max-width: 440px; }
+  .picker button { aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: 13px; cursor: pointer; }
+  .picker button.fix { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .picker button.ex { background: var(--grid); color: var(--text-secondary); text-decoration: line-through; }
+  select, input[type=number] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary); }
+  .btn { font: inherit; font-weight: 600; padding: 8px 18px; border-radius: 8px; border: 0; cursor: pointer;
+    background: var(--accent); color: #fff; }
+  .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border); font-weight: 500; }
+  .rec { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .rec .tag { width: 22px; font-weight: 700; color: var(--text-secondary); }
+  .rec .meta { color: var(--text-secondary); font-size: 13px; }
+  .warn { background: color-mix(in srgb, var(--accent-2) 12%, var(--surface-1)); border-color: color-mix(in srgb, var(--accent-2) 35%, var(--border)); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-secondary); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+  footer { margin-top: 24px; color: var(--text-secondary); font-size: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>로또 6/45 분석 & 번호 추천</h1>
+  <div class="sub" id="range"></div>
+
+  <div class="dash">
+    <div class="c8 tiles" id="tiles"></div>
+    <div class="card c4">
+      <h2>최신 당첨번호</h2>
+      <div class="sub" id="latestInfo"></div>
+      <div class="balls" id="latestBalls" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card c7 fill">
+      <div class="row" style="justify-content:space-between">
+        <div>
+          <h2 id="freqTitle">번호별 출현 횟수</h2>
+          <div class="sub" id="freqSub"></div>
+        </div>
+        <div class="seg" id="freqMode">
+          <button data-m="all" class="on">전체 기간</button>
+          <button data-m="recent">최근 52회</button>
+          <button data-m="gap">미출현 기간</button>
+        </div>
+      </div>
+      <div class="legend" style="margin-top:10px" id="freqLegend"></div>
+      <div id="freqChart" style="margin-top:8px;position:relative;flex:1;min-height:260px"></div>
+      <div class="hotcold" id="hotcold"></div>
+    </div>
+
+    <div class="card c5">
+      <h2>번호 추천</h2>
+      <div class="sub">통계 가중치로 번호를 뽑은 뒤, 과거에 흔하지 않았던 형태(홀짝 쏠림, 연속번호 과다, 합계 극단, 과거 당첨조합 등)를 걸러냅니다.</div>
+      <div class="row" style="margin-top:14px">
+        <label>전략
+          <select id="strategy">
+            <option value="balanced">균형 (장기+최근+미출현)</option>
+            <option value="hot">핫 (최근 자주 나온 번호)</option>
+            <option value="cold">콜드 (오래 안 나온 번호)</option>
+            <option value="random">완전 무작위 + 필터</option>
+          </select>
+        </label>
+        <label>세트 수 <input type="number" id="count" min="1" max="20" value="5" style="width:64px"></label>
+        <button class="btn" id="go">추천 받기</button>
+        <button class="btn ghost" id="resetPick">초기화</button>
+      </div>
+      <div class="sub" style="margin-top:12px">번호를 한 번 누르면 <b style="color:var(--accent)">고정</b>, 두 번 누르면 <b>제외</b>, 세 번 누르면 해제됩니다. (고정은 최대 5개)</div>
+      <div class="picker" id="picker" style="margin-top:8px"></div>
+      <div id="recs" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h2>조합 패턴 분포</h2>
+      <div class="sub">당첨 조합 6개 번호의 형태별로 몇 회 나왔는지 보여줍니다.</div>
+      <div class="patterns4" id="patterns"></div>
+    </div>
+
+    <div class="card c7">
+      <h2>1등 최다 배출 판매점 TOP 10</h2>
+      <div class="sub" id="storeSub"></div>
+      <div class="scroll"><table id="stores" style="margin-top:8px"></table></div>
+    </div>
+    <div class="card c5">
+      <h2>최근 당첨번호</h2>
+      <table id="recent"></table>
+    </div>
+  </div>
+
+  <div class="dash">
+    <div class="card c4 m6">
+      <h2>함께 자주 나온 번호쌍</h2>
+      <table id="pairs"></table>
+    </div>
+    <div class="card warn c8">
+      <h2>꼭 알아두세요</h2>
+      <div id="disclaimer"></div>
+    </div>
+  </div>
+
+  <footer id="foot"></footer>
+</div>
+<div class="tip" id="tip"></div>
+
+<script>
+const DRAWS = [{"round": 993, "date": "2021-12-11", "n1": 6, "n2": 14, "n3": 16, "n4": 18, "n5": 24, "n6": 42, "bonus": 44, "first_winners": 6, "first_prize": 3991197063}, {"round": 994, "date": "2021-12-18", "n1": 1, "n2": 3, "n3": 8, "n4": 24, "n5": 27, "n6": 35, "bonus": 28, "first_winners": 12, "first_prize": 1861582063}, {"round": 995, "date": "2021-12-25", "n1": 1, "n2": 4, "n3": 13, "n4": 29, "n5": 38, "n6": 39, "bonus": 7, "first_winners": 7, "first_prize": 3447271875}, {"round": 996, "date": "2022-01-01", "n1": 6, "n2": 11, "n3": 15, "n4": 24, "n5": 32, "n6": 39, "bonus": 28, "first_winners": 18, "first_prize": 1491185771}, {"round": 997, "date": "2022-01-08", "n1": 4, "n2": 7, "n3": 14, "n4": 16, "n5": 24, "n6": 44, "bonus": 20, "first_winners": 19, "first_prize": 1253749560}, {"round": 998, "date": "2022-01-15", "n1": 13, "n2": 17, "n3": 18, "n4": 20, "n5": 42, "n6": 45, "bonus": 41, "first_winners": 12, "first_prize": 2076499657}, {"round": 999, "date": "2022-01-22", "n1": 1, "n2": 3, "n3": 9, "n4": 14, "n5": 18, "n6": 28, "bonus": 34, "first_winners": 16, "first_prize": 1513274790}, {"round": 1000, "date": "2022-01-29", "n1": 2, "n2": 8, "n3": 19, "n4": 22, "n5": 32, "n6": 42, "bonus": 39, "first_winners": 22, "first_prize": 1246819620}, {"round": 1001, "date": "2022-02-05", "n1": 6, "n2": 10, "n3": 12, "n4": 14, "n5": 20, "n6": 42, "bonus": 15, "first_winners": 12, "first_prize": 2077279594}, {"round": 1002, "date": "2022-02-12", "n1": 17, "n2": 25, "n3": 33, "n4": 35, "n5": 38, "n6": 45, "bonus": 15, "first_winners": 8, "first_prize": 3088449563}, {"round": 1003, "date": "2022-02-19", "n1": 1, "n2": 4, "n3": 29, "n4": 39, "n5": 43, "n6": 45, "bonus": 31, "first_winners": 14, "first_prize": 1811116822}, {"round": 1004, "date": "2022-02-26", "n1": 7, "n2": 15, "n3": 30, "n4": 37, "n5": 39, "n6": 44, "bonus": 18, "first_winners": 10, "first_prize": 2576251913}, {"round": 1005, "date": "2022-03-05", "n1": 8, "n2": 13, "n3": 18, "n4": 24, "n5": 27, "n6": 29, "bonus": 17, "first_winners": 12, "first_prize": 2061199344}, {"round": 1006, "date": "2022-03-12", "n1": 8, "n2": 11, "n3": 15, "n4": 16, "n5": 17, "n6": 37, "bonus": 36, "first_winners": 9, "first_prize": 2855602125}, {"round": 1007, "date": "2022-03-19", "n1": 8, "n2": 11, "n3": 16, "n4": 19, "n5": 21, "n6": 25, "bonus": 40, "first_winners": 9, "first_prize": 2718786375}, {"round": 1008, "date": "2022-03-26", "n1": 9, "n2": 11, "n3": 30, "n4": 31, "n5": 41, "n6": 44, "bonus": 33, "first_winners": 11, "first_prize": 2267377910}, {"round": 1009, "date": "2022-04-02", "n1": 15, "n2": 23, "n3": 29, "n4": 34, "n5": 40, "n6": 44, "bonus": 20, "first_winners": 15, "first_prize": 1702462825}, {"round": 1010, "date": "2022-04-09", "n1": 9, "n2": 12, "n3": 15, "n4": 25, "n5": 34, "n6": 36, "bonus": 3, "first_winners": 8, "first_prize": 3119380079}, {"round": 1011, "date": "2022-04-16", "n1": 1, "n2": 9, "n3": 12, "n4": 26, "n5": 35, "n6": 38, "bonus": 42, "first_winners": 11, "first_prize": 2220348512}, {"round": 1012, "date": "2022-04-23", "n1": 5, "n2": 11, "n3": 18, "n4": 20, "n5": 35, "n6": 45, "bonus": 3, "first_winners": 13, "first_prize": 1861944318}, {"round": 1013, "date": "2022-04-30", "n1": 21, "n2": 22, "n3": 26, "n4": 34, "n5": 36, "n6": 41, "bonus": 32, "first_winners": 5, "first_prize": 5047570725}, {"round": 1014, "date": "2022-05-07", "n1": 3, "n2": 11, "n3": 14, "n4": 18, "n5": 26, "n6": 27, "bonus": 21, "first_winners": 10, "first_prize": 2410449338}, {"round": 1015, "date": "2022-05-14", "n1": 14, "n2": 23, "n3": 31, "n4": 33, "n5": 37, "n6": 40, "bonus": 44, "first_winners": 8, "first_prize": 3051105610}, {"round": 1016, "date": "2022-05-21", "n1": 15, "n2": 26, "n3": 28, "n4": 34, "n5": 41, "n6": 42, "bonus": 44, "first_winners": 11, "first_prize": 2260660671}, {"round": 1017, "date": "2022-05-28", "n1": 12, "n2": 18, "n3": 22, "n4": 23, "n5": 30, "n6": 34, "bonus": 32, "first_winners": 7, "first_prize": 3517684822}, {"round": 1018, "date": "2022-06-04", "n1": 3, "n2": 19, "n3": 21, "n4": 25, "n5": 37, "n6": 45, "bonus": 35, "first_winners": 2, "first_prize": 12361744688}, {"round": 1019, "date": "2022-06-11", "n1": 1, "n2": 4, "n3": 13, "n4": 17, "n5": 34, "n6": 39, "bonus": 6, "first_winners": 50, "first_prize": 438565140}, {"round": 1020, "date": "2022-06-18", "n1": 12, "n2": 27, "n3": 29, "n4": 38, "n5": 41, "n6": 45, "bonus": 6, "first_winners": 13, "first_prize": 1966431520}, {"round": 1021, "date": "2022-06-25", "n1": 12, "n2": 15, "n3": 17, "n4": 24, "n5": 29, "n6": 45, "bonus": 16, "first_winners": 12, "first_prize": 2108962250}, {"round": 1022, "date": "2022-07-02", "n1": 5, "n2": 6, "n3": 11, "n4": 29, "n5": 42, "n6": 45, "bonus": 28, "first_winners": 5, "first_prize": 4866468075}, {"round": 1023, "date": "2022-07-09", "n1": 10, "n2": 14, "n3": 16, "n4": 18, "n5": 29, "n6": 35, "bonus": 25, "first_winners": 9, "first_prize": 2745677875}, {"round": 1024, "date": "2022-07-16", "n1": 9, "n2": 18, "n3": 20, "n4": 22, "n5": 38, "n6": 44, "bonus": 10, "first_winners": 8, "first_prize": 3020323500}, {"round": 1025, "date": "2022-07-23", "n1": 8, "n2": 9, "n3": 20, "n4": 25, "n5": 29, "n6": 33, "bonus": 7, "first_winners": 4, "first_prize": 6118853344}, {"round": 1026, "date": "2022-07-30", "n1": 5, "n2": 12, "n3": 13, "n4": 31, "n5": 32, "n6": 41, "bonus": 34, "first_winners": 15, "first_prize": 1619118475}, {"round": 1027, "date": "2022-08-06", "n1": 14, "n2": 16, "n3": 27, "n4": 35, "n5": 39, "n6": 45, "bonus": 5, "first_winners": 10, "first_prize": 2460504338}, {"round": 1028, "date": "2022-08-13", "n1": 5, "n2": 7, "n3": 12, "n4": 13, "n5": 18, "n6": 35, "bonus": 23, "first_winners": 20, "first_prize": 1181235132}, {"round": 1029, "date": "2022-08-20", "n1": 12, "n2": 30, "n3": 32, "n4": 37, "n5": 39, "n6": 41, "bonus": 24, "first_winners": 10, "first_prize": 2527848450}, {"round": 1030, "date": "2022-08-27", "n1": 2, "n2": 5, "n3": 11, "n4": 17, "n5": 24, "n6": 29, "bonus": 9, "first_winners": 19, "first_prize": 1276406507}, {"round": 1031, "date": "2022-09-03", "n1": 6, "n2": 7, "n3": 22, "n4": 32, "n5": 35, "n6": 36, "bonus": 19, "first_winners": 8, "first_prize": 3213957563}, {"round": 1032, "date": "2022-09-10", "n1": 1, "n2": 6, "n3": 12, "n4": 19, "n5": 36, "n6": 42, "bonus": 28, "first_winners": 10, "first_prize": 2675257538}, {"round": 1033, "date": "2022-09-17", "n1": 3, "n2": 11, "n3": 15, "n4": 20, "n5": 35, "n6": 44, "bonus": 10, "first_winners": 13, "first_prize": 1913414943}, {"round": 1034, "date": "2022-09-24", "n1": 26, "n2": 31, "n3": 32, "n4": 33, "n5": 38, "n6": 40, "bonus": 11, "first_winners": 9, "first_prize": 2868856209}, {"round": 1035, "date": "2022-10-01", "n1": 9, "n2": 14, "n3": 34, "n4": 35, "n5": 41, "n6": 42, "bonus": 2, "first_winners": 8, "first_prize": 3231193735}, {"round": 1036, "date": "2022-10-08", "n1": 2, "n2": 5, "n3": 22, "n4": 32, "n5": 34, "n6": 45, "bonus": 39, "first_winners": 9, "first_prize": 2837323167}, {"round": 1037, "date": "2022-10-15", "n1": 2, "n2": 14, "n3": 15, "n4": 22, "n5": 27, "n6": 33, "bonus": 31, "first_winners": 15, "first_prize": 1708576825}, {"round": 1038, "date": "2022-10-22", "n1": 7, "n2": 16, "n3": 24, "n4": 27, "n5": 37, "n6": 44, "bonus": 2, "first_winners": 15, "first_prize": 1627457225}, {"round": 1039, "date": "2022-10-29", "n1": 2, "n2": 3, "n3": 6, "n4": 19, "n5": 36, "n6": 39, "bonus": 26, "first_winners": 16, "first_prize": 1585019672}, {"round": 1040, "date": "2022-11-05", "n1": 8, "n2": 16, "n3": 26, "n4": 29, "n5": 31, "n6": 36, "bonus": 11, "first_winners": 7, "first_prize": 3660482625}, {"round": 1041, "date": "2022-11-12", "n1": 6, "n2": 7, "n3": 9, "n4": 11, "n5": 17, "n6": 18, "bonus": 45, "first_winners": 25, "first_prize": 935091165}, {"round": 1042, "date": "2022-11-19", "n1": 5, "n2": 14, "n3": 15, "n4": 23, "n5": 34, "n6": 43, "bonus": 4, "first_winners": 20, "first_prize": 1240663669}, {"round": 1043, "date": "2022-11-26", "n1": 3, "n2": 5, "n3": 12, "n4": 22, "n5": 26, "n6": 31, "bonus": 19, "first_winners": 17, "first_prize": 1468646956}, {"round": 1044, "date": "2022-12-03", "n1": 12, "n2": 17, "n3": 20, "n4": 26, "n5": 28, "n6": 36, "bonus": 4, "first_winners": 8, "first_prize": 3136941235}, {"round": 1045, "date": "2022-12-10", "n1": 6, "n2": 14, "n3": 15, "n4": 19, "n5": 21, "n6": 41, "bonus": 37, "first_winners": 13, "first_prize": 1990060443}, {"round": 1046, "date": "2022-12-17", "n1": 7, "n2": 16, "n3": 25, "n4": 29, "n5": 35, "n6": 36, "bonus": 28, "first_winners": 12, "first_prize": 2011415719}, {"round": 1047, "date": "2022-12-24", "n1": 2, "n2": 20, "n3": 33, "n4": 40, "n5": 42, "n6": 44, "bonus": 32, "first_winners": 9, "first_prize": 2748797875}, {"round": 1048, "date": "2022-12-31", "n1": 6, "n2": 12, "n3": 17, "n4": 21, "n5": 32, "n6": 39, "bonus": 30, "first_winners": 17, "first_prize": 1612494508}, {"round": 1049, "date": "2023-01-07", "n1": 3, "n2": 5, "n3": 13, "n4": 20, "n5": 21, "n6": 37, "bonus": 17, "first_winners": 15, "first_prize": 1727810100}, {"round": 1050, "date": "2023-01-14", "n1": 6, "n2": 12, "n3": 31, "n4": 35, "n5": 38, "n6": 43, "bonus": 17, "first_winners": 17, "first_prize": 1535083280}, {"round": 1051, "date": "2023-01-21", "n1": 21, "n2": 26, "n3": 30, "n4": 32, "n5": 33, "n6": 35, "bonus": 44, "first_winners": 18, "first_prize": 1669558480}, {"round": 1052, "date": "2023-01-28", "n1": 5, "n2": 17, "n3": 26, "n4": 27, "n5": 35, "n6": 38, "bonus": 1, "first_winners": 11, "first_prize": 2341682762}, {"round": 1053, "date": "2023-02-04", "n1": 22, "n2": 26, "n3": 29, "n4": 30, "n5": 34, "n6": 45, "bonus": 15, "first_winners": 7, "first_prize": 4090367411}, {"round": 1054, "date": "2023-02-11", "n1": 14, "n2": 19, "n3": 27, "n4": 28, "n5": 30, "n6": 45, "bonus": 33, "first_winners": 9, "first_prize": 3147925709}, {"round": 1055, "date": "2023-02-18", "n1": 4, "n2": 7, "n3": 12, "n4": 14, "n5": 22, "n6": 33, "bonus": 31, "first_winners": 11, "first_prize": 2362815205}, {"round": 1056, "date": "2023-02-25", "n1": 13, "n2": 20, "n3": 24, "n4": 32, "n5": 36, "n6": 45, "bonus": 29, "first_winners": 14, "first_prize": 1969662456}, {"round": 1057, "date": "2023-03-04", "n1": 8, "n2": 13, "n3": 19, "n4": 27, "n5": 40, "n6": 45, "bonus": 12, "first_winners": 17, "first_prize": 1616069714}, {"round": 1058, "date": "2023-03-11", "n1": 11, "n2": 23, "n3": 25, "n4": 30, "n5": 32, "n6": 40, "bonus": 42, "first_winners": 13, "first_prize": 2058020250}, {"round": 1059, "date": "2023-03-18", "n1": 7, "n2": 10, "n3": 22, "n4": 25, "n5": 34, "n6": 40, "bonus": 27, "first_winners": 13, "first_prize": 2033168481}, {"round": 1060, "date": "2023-03-25", "n1": 3, "n2": 10, "n3": 24, "n4": 33, "n5": 38, "n6": 45, "bonus": 36, "first_winners": 28, "first_prize": 898238907}, {"round": 1061, "date": "2023-04-01", "n1": 4, "n2": 24, "n3": 27, "n4": 35, "n5": 37, "n6": 45, "bonus": 15, "first_winners": 11, "first_prize": 2422768773}, {"round": 1062, "date": "2023-04-08", "n1": 20, "n2": 31, "n3": 32, "n4": 40, "n5": 41, "n6": 45, "bonus": 12, "first_winners": 7, "first_prize": 3801933804}, {"round": 1063, "date": "2023-04-15", "n1": 3, "n2": 6, "n3": 22, "n4": 23, "n5": 24, "n6": 38, "bonus": 30, "first_winners": 7, "first_prize": 3770311875}, {"round": 1064, "date": "2023-04-22", "n1": 3, "n2": 6, "n3": 9, "n4": 18, "n5": 22, "n6": 35, "bonus": 14, "first_winners": 19, "first_prize": 1348168106}, {"round": 1065, "date": "2023-04-29", "n1": 3, "n2": 18, "n3": 19, "n4": 23, "n5": 32, "n6": 45, "bonus": 24, "first_winners": 14, "first_prize": 1852593938}, {"round": 1066, "date": "2023-05-06", "n1": 6, "n2": 11, "n3": 16, "n4": 19, "n5": 21, "n6": 32, "bonus": 45, "first_winners": 15, "first_prize": 1670947250}, {"round": 1067, "date": "2023-05-13", "n1": 7, "n2": 10, "n3": 19, "n4": 23, "n5": 28, "n6": 33, "bonus": 18, "first_winners": 13, "first_prize": 1981114010}, {"round": 1068, "date": "2023-05-20", "n1": 4, "n2": 7, "n3": 19, "n4": 26, "n5": 33, "n6": 35, "bonus": 3, "first_winners": 19, "first_prize": 1363929514}, {"round": 1069, "date": "2023-05-27", "n1": 1, "n2": 10, "n3": 18, "n4": 22, "n5": 28, "n6": 31, "bonus": 44, "first_winners": 14, "first_prize": 1863217554}, {"round": 1070, "date": "2023-06-03", "n1": 3, "n2": 6, "n3": 14, "n4": 22, "n5": 30, "n6": 41, "bonus": 36, "first_winners": 14, "first_prize": 1859116929}, {"round": 1071, "date": "2023-06-10", "n1": 1, "n2": 2, "n3": 11, "n4": 21, "n5": 30, "n6": 35, "bonus": 39, "first_winners": 5, "first_prize": 5183979750}, {"round": 1072, "date": "2023-06-17", "n1": 16, "n2": 18, "n3": 20, "n4": 23, "n5": 32, "n6": 43, "bonus": 27, "first_winners": 12, "first_prize": 2175006375}, {"round": 1073, "date": "2023-06-24", "n1": 6, "n2": 18, "n3": 28, "n4": 30, "n5": 32, "n6": 38, "bonus": 15, "first_winners": 11, "first_prize": 2345227603}, {"round": 1074, "date": "2023-07-01", "n1": 1, "n2": 6, "n3": 20, "n4": 27, "n5": 28, "n6": 41, "bonus": 15, "first_winners": 12, "first_prize": 2134763657}, {"round": 1075, "date": "2023-07-08", "n1": 1, "n2": 23, "n3": 24, "n4": 35, "n5": 44, "n6": 45, "bonus": 10, "first_winners": 9, "first_prize": 2896337167}, {"round": 1076, "date": "2023-07-15", "n1": 3, "n2": 7, "n3": 9, "n4": 33, "n5": 36, "n6": 37, "bonus": 10, "first_winners": 9, "first_prize": 2672689750}, {"round": 1077, "date": "2023-07-22", "n1": 4, "n2": 8, "n3": 17, "n4": 30, "n5": 40, "n6": 43, "bonus": 34, "first_winners": 7, "first_prize": 3570901018}, {"round": 1078, "date": "2023-07-29", "n1": 6, "n2": 10, "n3": 11, "n4": 14, "n5": 36, "n6": 38, "bonus": 43, "first_winners": 12, "first_prize": 2141604938}, {"round": 1079, "date": "2023-08-05", "n1": 4, "n2": 8, "n3": 18, "n4": 24, "n5": 37, "n6": 45, "bonus": 6, "first_winners": 9, "first_prize": 2712329417}, {"round": 1080, "date": "2023-08-12", "n1": 13, "n2": 16, "n3": 23, "n4": 31, "n5": 36, "n6": 44, "bonus": 38, "first_winners": 7, "first_prize": 3639444429}, {"round": 1081, "date": "2023-08-19", "n1": 1, "n2": 9, "n3": 16, "n4": 23, "n5": 24, "n6": 38, "bonus": 17, "first_winners": 11, "first_prize": 2343892944}, {"round": 1082, "date": "2023-08-26", "n1": 21, "n2": 26, "n3": 27, "n4": 32, "n5": 34, "n6": 42, "bonus": 31, "first_winners": 7, "first_prize": 3720489643}, {"round": 1083, "date": "2023-09-02", "n1": 3, "n2": 7, "n3": 14, "n4": 15, "n5": 22, "n6": 38, "bonus": 17, "first_winners": 15, "first_prize": 1713084525}, {"round": 1084, "date": "2023-09-09", "n1": 8, "n2": 12, "n3": 13, "n4": 29, "n5": 33, "n6": 42, "bonus": 5, "first_winners": 15, "first_prize": 1738764600}, {"round": 1085, "date": "2023-09-16", "n1": 4, "n2": 7, "n3": 17, "n4": 18, "n5": 38, "n6": 44, "bonus": 36, "first_winners": 23, "first_prize": 1073277473}, {"round": 1086, "date": "2023-09-23", "n1": 11, "n2": 16, "n3": 25, "n4": 27, "n5": 35, "n6": 36, "bonus": 37, "first_winners": 17, "first_prize": 1515913809}, {"round": 1087, "date": "2023-09-30", "n1": 13, "n2": 14, "n3": 18, "n4": 21, "n5": 34, "n6": 44, "bonus": 16, "first_winners": 16, "first_prize": 1732253602}, {"round": 1088, "date": "2023-10-07", "n1": 11, "n2": 21, "n3": 22, "n4": 30, "n5": 39, "n6": 44, "bonus": 31, "first_winners": 11, "first_prize": 2434697898}, {"round": 1089, "date": "2023-10-14", "n1": 4, "n2": 18, "n3": 31, "n4": 37, "n5": 42, "n6": 43, "bonus": 40, "first_winners": 9, "first_prize": 2978522167}, {"round": 1090, "date": "2023-10-21", "n1": 12, "n2": 19, "n3": 21, "n4": 29, "n5": 40, "n6": 45, "bonus": 1, "first_winners": 11, "first_prize": 2386494614}, {"round": 1091, "date": "2023-10-28", "n1": 6, "n2": 20, "n3": 23, "n4": 24, "n5": 28, "n6": 30, "bonus": 44, "first_winners": 9, "first_prize": 2898470459}, {"round": 1092, "date": "2023-11-04", "n1": 7, "n2": 18, "n3": 19, "n4": 26, "n5": 33, "n6": 45, "bonus": 37, "first_winners": 16, "first_prize": 1583289844}, {"round": 1093, "date": "2023-11-11", "n1": 10, "n2": 17, "n3": 22, "n4": 30, "n5": 35, "n6": 43, "bonus": 44, "first_winners": 13, "first_prize": 1967040750}, {"round": 1094, "date": "2023-11-18", "n1": 6, "n2": 7, "n3": 15, "n4": 22, "n5": 26, "n6": 40, "bonus": 41, "first_winners": 12, "first_prize": 2112854469}, {"round": 1095, "date": "2023-11-25", "n1": 8, "n2": 14, "n3": 28, "n4": 29, "n5": 34, "n6": 40, "bonus": 12, "first_winners": 10, "first_prize": 2617825575}, {"round": 1096, "date": "2023-12-02", "n1": 1, "n2": 12, "n3": 16, "n4": 19, "n5": 23, "n6": 43, "bonus": 34, "first_winners": 10, "first_prize": 2539391175}, {"round": 1097, "date": "2023-12-09", "n1": 14, "n2": 33, "n3": 34, "n4": 35, "n5": 37, "n6": 40, "bonus": 4, "first_winners": 7, "first_prize": 3864293090}, {"round": 1098, "date": "2023-12-16", "n1": 12, "n2": 16, "n3": 21, "n4": 24, "n5": 41, "n6": 43, "bonus": 15, "first_winners": 13, "first_prize": 1930461895}, {"round": 1099, "date": "2023-12-23", "n1": 3, "n2": 20, "n3": 28, "n4": 38, "n5": 40, "n6": 43, "bonus": 4, "first_winners": 9, "first_prize": 2959934125}, {"round": 1100, "date": "2023-12-30", "n1": 17, "n2": 26, "n3": 29, "n4": 30, "n5": 31, "n6": 43, "bonus": 12, "first_winners": 13, "first_prize": 2207575472}, {"round": 1101, "date": "2024-01-06", "n1": 6, "n2": 7, "n3": 13, "n4": 28, "n5": 36, "n6": 42, "bonus": 41, "first_winners": 13, "first_prize": 2100529500}, {"round": 1102, "date": "2024-01-13", "n1": 13, "n2": 14, "n3": 22, "n4": 26, "n5": 37, "n6": 38, "bonus": 20, "first_winners": 20, "first_prize": 1383591413}, {"round": 1103, "date": "2024-01-20", "n1": 10, "n2": 12, "n3": 29, "n4": 31, "n5": 40, "n6": 44, "bonus": 2, "first_winners": 17, "first_prize": 1574419633}, {"round": 1104, "date": "2024-01-27", "n1": 1, "n2": 7, "n3": 21, "n4": 30, "n5": 35, "n6": 38, "bonus": 2, "first_winners": 15, "first_prize": 1817193100}, {"round": 1105, "date": "2024-02-03", "n1": 6, "n2": 16, "n3": 34, "n4": 37, "n5": 39, "n6": 40, "bonus": 11, "first_winners": 15, "first_prize": 1834853800}, {"round": 1106, "date": "2024-02-10", "n1": 1, "n2": 3, "n3": 4, "n4": 29, "n5": 42, "n6": 45, "bonus": 36, "first_winners": 11, "first_prize": 2790462819}, {"round": 1107, "date": "2024-02-17", "n1": 6, "n2": 14, "n3": 30, "n4": 31, "n5": 40, "n6": 41, "bonus": 29, "first_winners": 14, "first_prize": 2025625233}, {"round": 1108, "date": "2024-02-24", "n1": 7, "n2": 19, "n3": 26, "n4": 37, "n5": 39, "n6": 44, "bonus": 27, "first_winners": 14, "first_prize": 1957990849}, {"round": 1109, "date": "2024-03-02", "n1": 10, "n2": 12, "n3": 13, "n4": 19, "n5": 33, "n6": 40, "bonus": 2, "first_winners": 17, "first_prize": 1584352875}, {"round": 1110, "date": "2024-03-09", "n1": 3, "n2": 7, "n3": 11, "n4": 20, "n5": 22, "n6": 41, "bonus": 24, "first_winners": 16, "first_prize": 1647392719}, {"round": 1111, "date": "2024-03-16", "n1": 3, "n2": 13, "n3": 30, "n4": 33, "n5": 43, "n6": 45, "bonus": 4, "first_winners": 16, "first_prize": 1714662540}, {"round": 1112, "date": "2024-03-23", "n1": 16, "n2": 20, "n3": 26, "n4": 36, "n5": 42, "n6": 44, "bonus": 24, "first_winners": 10, "first_prize": 2804455650}, {"round": 1113, "date": "2024-03-30", "n1": 11, "n2": 13, "n3": 20, "n4": 21, "n5": 32, "n6": 44, "bonus": 8, "first_winners": 14, "first_prize": 1987426822}, {"round": 1114, "date": "2024-04-06", "n1": 10, "n2": 16, "n3": 19, "n4": 32, "n5": 33, "n6": 38, "bonus": 3, "first_winners": 17, "first_prize": 1583813824}, {"round": 1115, "date": "2024-04-13", "n1": 7, "n2": 12, "n3": 23, "n4": 32, "n5": 34, "n6": 36, "bonus": 8, "first_winners": 12, "first_prize": 2257278282}, {"round": 1116, "date": "2024-04-20", "n1": 15, "n2": 16, "n3": 17, "n4": 25, "n5": 30, "n6": 31, "bonus": 32, "first_winners": 10, "first_prize": 2695000238}, {"round": 1117, "date": "2024-04-27", "n1": 3, "n2": 4, "n3": 9, "n4": 30, "n5": 33, "n6": 36, "bonus": 7, "first_winners": 9, "first_prize": 3028385542}, {"round": 1118, "date": "2024-05-04", "n1": 11, "n2": 13, "n3": 14, "n4": 15, "n5": 16, "n6": 45, "bonus": 3, "first_winners": 19, "first_prize": 1477445132}, {"round": 1119, "date": "2024-05-11", "n1": 1, "n2": 9, "n3": 12, "n4": 13, "n5": 20, "n6": 45, "bonus": 3, "first_winners": 19, "first_prize": 1396028764}, {"round": 1120, "date": "2024-05-18", "n1": 2, "n2": 19, "n3": 26, "n4": 31, "n5": 38, "n6": 41, "bonus": 34, "first_winners": 11, "first_prize": 2522163375}, {"round": 1121, "date": "2024-05-25", "n1": 6, "n2": 24, "n3": 31, "n4": 32, "n5": 38, "n6": 44, "bonus": 8, "first_winners": 11, "first_prize": 2524513262}, {"round": 1122, "date": "2024-06-01", "n1": 3, "n2": 6, "n3": 21, "n4": 30, "n5": 34, "n6": 35, "bonus": 22, "first_winners": 11, "first_prize": 2556266046}, {"round": 1123, "date": "2024-06-08", "n1": 13, "n2": 19, "n3": 21, "n4": 24, "n5": 34, "n6": 35, "bonus": 26, "first_winners": 16, "first_prize": 1731310711}, {"round": 1124, "date": "2024-06-15", "n1": 3, "n2": 8, "n3": 17, "n4": 30, "n5": 33, "n6": 34, "bonus": 28, "first_winners": 10, "first_prize": 2623327913}, {"round": 1125, "date": "2024-06-22", "n1": 6, "n2": 14, "n3": 25, "n4": 33, "n5": 40, "n6": 44, "bonus": 30, "first_winners": 12, "first_prize": 2195289188}, {"round": 1126, "date": "2024-06-29", "n1": 4, "n2": 5, "n3": 9, "n4": 11, "n5": 37, "n6": 40, "bonus": 7, "first_winners": 11, "first_prize": 2386382421}, {"round": 1127, "date": "2024-07-06", "n1": 10, "n2": 15, "n3": 24, "n4": 30, "n5": 31, "n6": 37, "bonus": 32, "first_winners": 12, "first_prize": 2267891969}, {"round": 1128, "date": "2024-07-13", "n1": 1, "n2": 5, "n3": 8, "n4": 16, "n5": 28, "n6": 33, "bonus": 45, "first_winners": 63, "first_prize": 419925560}, {"round": 1129, "date": "2024-07-20", "n1": 5, "n2": 10, "n3": 11, "n4": 17, "n5": 28, "n6": 34, "bonus": 22, "first_winners": 11, "first_prize": 2369567660}, {"round": 1130, "date": "2024-07-27", "n1": 15, "n2": 19, "n3": 21, "n4": 25, "n5": 27, "n6": 28, "bonus": 40, "first_winners": 12, "first_prize": 2263301219}, {"round": 1131, "date": "2024-08-03", "n1": 1, "n2": 2, "n3": 6, "n4": 14, "n5": 27, "n6": 38, "bonus": 33, "first_winners": 17, "first_prize": 1542367898}, {"round": 1132, "date": "2024-08-10", "n1": 6, "n2": 7, "n3": 19, "n4": 28, "n5": 34, "n6": 41, "bonus": 5, "first_winners": 11, "first_prize": 2404951807}, {"round": 1133, "date": "2024-08-17", "n1": 13, "n2": 14, "n3": 20, "n4": 28, "n5": 29, "n6": 34, "bonus": 23, "first_winners": 13, "first_prize": 2105079491}, {"round": 1134, "date": "2024-08-24", "n1": 3, "n2": 7, "n3": 9, "n4": 13, "n5": 19, "n6": 24, "bonus": 23, "first_winners": 14, "first_prize": 1755689384}, {"round": 1135, "date": "2024-08-31", "n1": 1, "n2": 6, "n3": 13, "n4": 19, "n5": 21, "n6": 33, "bonus": 4, "first_winners": 9, "first_prize": 2953726125}, {"round": 1136, "date": "2024-09-07", "n1": 21, "n2": 33, "n3": 35, "n4": 38, "n5": 42, "n6": 44, "bonus": 1, "first_winners": 12, "first_prize": 2314468157}, {"round": 1137, "date": "2024-09-14", "n1": 4, "n2": 9, "n3": 12, "n4": 15, "n5": 33, "n6": 45, "bonus": 26, "first_winners": 14, "first_prize": 2023447688}, {"round": 1138, "date": "2024-09-21", "n1": 14, "n2": 16, "n3": 19, "n4": 20, "n5": 29, "n6": 34, "bonus": 35, "first_winners": 14, "first_prize": 1902656786}, {"round": 1139, "date": "2024-09-28", "n1": 5, "n2": 12, "n3": 15, "n4": 30, "n5": 37, "n6": 40, "bonus": 18, "first_winners": 13, "first_prize": 2167490972}, {"round": 1140, "date": "2024-10-05", "n1": 7, "n2": 10, "n3": 22, "n4": 29, "n5": 31, "n6": 38, "bonus": 15, "first_winners": 12, "first_prize": 2279823938}, {"round": 1141, "date": "2024-10-12", "n1": 7, "n2": 11, "n3": 12, "n4": 21, "n5": 26, "n6": 35, "bonus": 20, "first_winners": 11, "first_prize": 2457758285}, {"round": 1142, "date": "2024-10-19", "n1": 2, "n2": 8, "n3": 28, "n4": 30, "n5": 37, "n6": 41, "bonus": 22, "first_winners": 9, "first_prize": 3117517709}, {"round": 1143, "date": "2024-10-26", "n1": 10, "n2": 16, "n3": 17, "n4": 27, "n5": 28, "n6": 36, "bonus": 6, "first_winners": 11, "first_prize": 2545657023}, {"round": 1144, "date": "2024-11-02", "n1": 3, "n2": 4, "n3": 12, "n4": 15, "n5": 26, "n6": 34, "bonus": 6, "first_winners": 18, "first_prize": 1489347375}, {"round": 1145, "date": "2024-11-09", "n1": 2, "n2": 11, "n3": 31, "n4": 33, "n5": 37, "n6": 44, "bonus": 32, "first_winners": 9, "first_prize": 3051630084}, {"round": 1146, "date": "2024-11-16", "n1": 6, "n2": 11, "n3": 17, "n4": 19, "n5": 40, "n6": 43, "bonus": 28, "first_winners": 11, "first_prize": 2526476353}, {"round": 1147, "date": "2024-11-23", "n1": 7, "n2": 11, "n3": 24, "n4": 26, "n5": 27, "n6": 37, "bonus": 32, "first_winners": 8, "first_prize": 3323422079}, {"round": 1148, "date": "2024-11-30", "n1": 3, "n2": 6, "n3": 13, "n4": 15, "n5": 16, "n6": 22, "bonus": 32, "first_winners": 13, "first_prize": 2073332308}, {"round": 1149, "date": "2024-12-07", "n1": 8, "n2": 15, "n3": 19, "n4": 21, "n5": 32, "n6": 36, "bonus": 38, "first_winners": 17, "first_prize": 1613380765}, {"round": 1150, "date": "2024-12-14", "n1": 8, "n2": 9, "n3": 18, "n4": 35, "n5": 39, "n6": 45, "bonus": 25, "first_winners": 17, "first_prize": 1570620309}, {"round": 1151, "date": "2024-12-21", "n1": 2, "n2": 3, "n3": 9, "n4": 15, "n5": 27, "n6": 29, "bonus": 8, "first_winners": 17, "first_prize": 1620503030}, {"round": 1152, "date": "2024-12-28", "n1": 30, "n2": 31, "n3": 32, "n4": 35, "n5": 36, "n6": 37, "bonus": 5, "first_winners": 35, "first_prize": 874349668}, {"round": 1153, "date": "2025-01-04", "n1": 1, "n2": 9, "n3": 10, "n4": 13, "n5": 35, "n6": 44, "bonus": 5, "first_winners": 15, "first_prize": 2027312925}, {"round": 1154, "date": "2025-01-11", "n1": 4, "n2": 8, "n3": 22, "n4": 26, "n5": 32, "n6": 38, "bonus": 27, "first_winners": 15, "first_prize": 1854965425}, {"round": 1155, "date": "2025-01-18", "n1": 10, "n2": 16, "n3": 19, "n4": 27, "n5": 37, "n6": 38, "bonus": 13, "first_winners": 7, "first_prize": 4066375179}, {"round": 1156, "date": "2025-01-25", "n1": 30, "n2": 31, "n3": 34, "n4": 39, "n5": 41, "n6": 45, "bonus": 7, "first_winners": 21, "first_prize": 1505207090}, {"round": 1157, "date": "2025-02-01", "n1": 5, "n2": 7, "n3": 12, "n4": 20, "n5": 25, "n6": 26, "bonus": 28, "first_winners": 12, "first_prize": 2257842157}, {"round": 1158, "date": "2025-02-08", "n1": 21, "n2": 25, "n3": 27, "n4": 32, "n5": 37, "n6": 38, "bonus": 20, "first_winners": 21, "first_prize": 1394358197}, {"round": 1159, "date": "2025-02-15", "n1": 3, "n2": 9, "n3": 27, "n4": 28, "n5": 38, "n6": 39, "bonus": 7, "first_winners": 23, "first_prize": 1284854250}, {"round": 1160, "date": "2025-02-22", "n1": 7, "n2": 13, "n3": 18, "n4": 36, "n5": 39, "n6": 45, "bonus": 19, "first_winners": 12, "first_prize": 2509359875}, {"round": 1161, "date": "2025-03-01", "n1": 2, "n2": 12, "n3": 20, "n4": 24, "n5": 34, "n6": 42, "bonus": 37, "first_winners": 16, "first_prize": 1792657969}, {"round": 1162, "date": "2025-03-08", "n1": 20, "n2": 21, "n3": 22, "n4": 25, "n5": 28, "n6": 29, "bonus": 6, "first_winners": 36, "first_prize": 823931021}, {"round": 1163, "date": "2025-03-15", "n1": 2, "n2": 13, "n3": 15, "n4": 16, "n5": 33, "n6": 43, "bonus": 4, "first_winners": 15, "first_prize": 1936891150}, {"round": 1164, "date": "2025-03-22", "n1": 17, "n2": 18, "n3": 23, "n4": 25, "n5": 38, "n6": 39, "bonus": 22, "first_winners": 13, "first_prize": 2193092164}, {"round": 1165, "date": "2025-03-29", "n1": 6, "n2": 7, "n3": 27, "n4": 29, "n5": 38, "n6": 45, "bonus": 17, "first_winners": 13, "first_prize": 2192485270}, {"round": 1166, "date": "2025-04-05", "n1": 14, "n2": 23, "n3": 25, "n4": 27, "n5": 29, "n6": 42, "bonus": 16, "first_winners": 14, "first_prize": 2072319938}, {"round": 1167, "date": "2025-04-12", "n1": 8, "n2": 23, "n3": 31, "n4": 35, "n5": 39, "n6": 40, "bonus": 24, "first_winners": 10, "first_prize": 2884087913}, {"round": 1168, "date": "2025-04-19", "n1": 9, "n2": 21, "n3": 24, "n4": 30, "n5": 33, "n6": 37, "bonus": 29, "first_winners": 13, "first_prize": 2136635914}, {"round": 1169, "date": "2025-04-26", "n1": 5, "n2": 12, "n3": 24, "n4": 26, "n5": 39, "n6": 42, "bonus": 20, "first_winners": 10, "first_prize": 2852735813}, {"round": 1170, "date": "2025-05-03", "n1": 3, "n2": 13, "n3": 28, "n4": 34, "n5": 38, "n6": 42, "bonus": 25, "first_winners": 20, "first_prize": 1386550969}, {"round": 1171, "date": "2025-05-10", "n1": 3, "n2": 6, "n3": 7, "n4": 11, "n5": 12, "n6": 17, "bonus": 19, "first_winners": 21, "first_prize": 1128345286}, {"round": 1172, "date": "2025-05-17", "n1": 7, "n2": 9, "n3": 24, "n4": 40, "n5": 42, "n6": 44, "bonus": 45, "first_winners": 13, "first_prize": 2203004452}, {"round": 1173, "date": "2025-05-24", "n1": 1, "n2": 5, "n3": 18, "n4": 20, "n5": 30, "n6": 35, "bonus": 3, "first_winners": 24, "first_prize": 1179946063}, {"round": 1174, "date": "2025-05-31", "n1": 8, "n2": 11, "n3": 14, "n4": 17, "n5": 36, "n6": 39, "bonus": 22, "first_winners": 15, "first_prize": 1910619425}, {"round": 1175, "date": "2025-06-07", "n1": 3, "n2": 4, "n3": 6, "n4": 8, "n5": 32, "n6": 42, "bonus": 31, "first_winners": 20, "first_prize": 1384026094}, {"round": 1176, "date": "2025-06-14", "n1": 7, "n2": 9, "n3": 11, "n4": 21, "n5": 30, "n6": 35, "bonus": 29, "first_winners": 13, "first_prize": 2052166154}, {"round": 1177, "date": "2025-06-21", "n1": 3, "n2": 7, "n3": 15, "n4": 16, "n5": 19, "n6": 43, "bonus": 21, "first_winners": 6, "first_prize": 4576672000}, {"round": 1178, "date": "2025-06-28", "n1": 5, "n2": 6, "n3": 11, "n4": 27, "n5": 43, "n6": 44, "bonus": 17, "first_winners": 12, "first_prize": 2391608407}, {"round": 1179, "date": "2025-07-05", "n1": 3, "n2": 16, "n3": 18, "n4": 24, "n5": 40, "n6": 44, "bonus": 21, "first_winners": 13, "first_prize": 2162821097}, {"round": 1180, "date": "2025-07-12", "n1": 6, "n2": 12, "n3": 18, "n4": 37, "n5": 40, "n6": 41, "bonus": 3, "first_winners": 11, "first_prize": 2535566421}, {"round": 1181, "date": "2025-07-19", "n1": 8, "n2": 10, "n3": 14, "n4": 20, "n5": 33, "n6": 41, "bonus": 28, "first_winners": 17, "first_prize": 1593643500}, {"round": 1182, "date": "2025-07-26", "n1": 1, "n2": 13, "n3": 21, "n4": 25, "n5": 28, "n6": 31, "bonus": 22, "first_winners": 13, "first_prize": 2124785424}, {"round": 1183, "date": "2025-08-02", "n1": 4, "n2": 15, "n3": 17, "n4": 23, "n5": 27, "n6": 36, "bonus": 31, "first_winners": 13, "first_prize": 2073966000}, {"round": 1184, "date": "2025-08-09", "n1": 14, "n2": 16, "n3": 23, "n4": 25, "n5": 31, "n6": 37, "bonus": 42, "first_winners": 15, "first_prize": 1910655600}, {"round": 1185, "date": "2025-08-16", "n1": 6, "n2": 17, "n3": 22, "n4": 28, "n5": 29, "n6": 32, "bonus": 38, "first_winners": 12, "first_prize": 2388695125}, {"round": 1186, "date": "2025-08-23", "n1": 2, "n2": 8, "n3": 13, "n4": 16, "n5": 23, "n6": 28, "bonus": 35, "first_winners": 14, "first_prize": 1985676911}, {"round": 1187, "date": "2025-08-30", "n1": 5, "n2": 13, "n3": 26, "n4": 29, "n5": 37, "n6": 40, "bonus": 42, "first_winners": 11, "first_prize": 2619380012}, {"round": 1188, "date": "2025-09-06", "n1": 3, "n2": 4, "n3": 12, "n4": 19, "n5": 22, "n6": 27, "bonus": 9, "first_winners": 24, "first_prize": 1074625172}, {"round": 1189, "date": "2025-09-13", "n1": 9, "n2": 19, "n3": 29, "n4": 35, "n5": 37, "n6": 38, "bonus": 31, "first_winners": 13, "first_prize": 2263651299}, {"round": 1190, "date": "2025-09-20", "n1": 7, "n2": 9, "n3": 19, "n4": 23, "n5": 26, "n6": 45, "bonus": 33, "first_winners": 6, "first_prize": 4622793813}, {"round": 1191, "date": "2025-09-27", "n1": 1, "n2": 4, "n3": 11, "n4": 12, "n5": 20, "n6": 41, "bonus": 2, "first_winners": 18, "first_prize": 1536334355}, {"round": 1192, "date": "2025-10-04", "n1": 10, "n2": 16, "n3": 23, "n4": 36, "n5": 39, "n6": 40, "bonus": 11, "first_winners": 29, "first_prize": 1079546587}, {"round": 1193, "date": "2025-10-11", "n1": 6, "n2": 9, "n3": 16, "n4": 19, "n5": 24, "n6": 28, "bonus": 17, "first_winners": 16, "first_prize": 1717013508}, {"round": 1194, "date": "2025-10-18", "n1": 3, "n2": 13, "n3": 15, "n4": 24, "n5": 33, "n6": 37, "bonus": 2, "first_winners": 28, "first_prize": 985155349}, {"round": 1195, "date": "2025-10-25", "n1": 3, "n2": 15, "n3": 27, "n4": 33, "n5": 34, "n6": 36, "bonus": 37, "first_winners": 10, "first_prize": 2939186738}, {"round": 1196, "date": "2025-11-01", "n1": 8, "n2": 12, "n3": 15, "n4": 29, "n5": 40, "n6": 45, "bonus": 14, "first_winners": 15, "first_prize": 2001627550}, {"round": 1197, "date": "2025-11-08", "n1": 1, "n2": 5, "n3": 7, "n4": 26, "n5": 28, "n6": 43, "bonus": 30, "first_winners": 13, "first_prize": 2205089827}, {"round": 1198, "date": "2025-11-15", "n1": 26, "n2": 30, "n3": 33, "n4": 38, "n5": 39, "n6": 41, "bonus": 21, "first_winners": 10, "first_prize": 2953686638}, {"round": 1199, "date": "2025-11-22", "n1": 16, "n2": 24, "n3": 25, "n4": 30, "n5": 31, "n6": 32, "bonus": 7, "first_winners": 17, "first_prize": 1695609839}, {"round": 1200, "date": "2025-11-29", "n1": 1, "n2": 2, "n3": 4, "n4": 16, "n5": 20, "n6": 32, "bonus": 45, "first_winners": 12, "first_prize": 2357299875}, {"round": 1201, "date": "2025-12-06", "n1": 7, "n2": 9, "n3": 24, "n4": 27, "n5": 35, "n6": 36, "bonus": 37, "first_winners": 19, "first_prize": 1414555718}, {"round": 1202, "date": "2025-12-13", "n1": 5, "n2": 12, "n3": 21, "n4": 33, "n5": 37, "n6": 40, "bonus": 7, "first_winners": 14, "first_prize": 1920410813}, {"round": 1203, "date": "2025-12-20", "n1": 3, "n2": 6, "n3": 18, "n4": 29, "n5": 35, "n6": 39, "bonus": 24, "first_winners": 21, "first_prize": 1368060733}, {"round": 1204, "date": "2025-12-27", "n1": 8, "n2": 16, "n3": 28, "n4": 30, "n5": 31, "n6": 44, "bonus": 27, "first_winners": 18, "first_prize": 1661007688}, {"round": 1205, "date": "2026-01-03", "n1": 1, "n2": 4, "n3": 16, "n4": 23, "n5": 31, "n6": 41, "bonus": 2, "first_winners": 10, "first_prize": 3226386263}, {"round": 1206, "date": "2026-01-10", "n1": 1, "n2": 3, "n3": 17, "n4": 26, "n5": 27, "n6": 42, "bonus": 23, "first_winners": 15, "first_prize": 1868807000}, {"round": 1207, "date": "2026-01-17", "n1": 10, "n2": 22, "n3": 24, "n4": 27, "n5": 38, "n6": 45, "bonus": 11, "first_winners": 17, "first_prize": 1733202949}, {"round": 1208, "date": "2026-01-24", "n1": 6, "n2": 27, "n3": 30, "n4": 36, "n5": 38, "n6": 42, "bonus": 25, "first_winners": 6, "first_prize": 5001713625}, {"round": 1209, "date": "2026-01-31", "n1": 2, "n2": 17, "n3": 20, "n4": 35, "n5": 37, "n6": 39, "bonus": 24, "first_winners": 22, "first_prize": 1371910466}, {"round": 1210, "date": "2026-02-07", "n1": 1, "n2": 7, "n3": 9, "n4": 17, "n5": 27, "n6": 38, "bonus": 31, "first_winners": 24, "first_prize": 1102298407}, {"round": 1211, "date": "2026-02-14", "n1": 23, "n2": 26, "n3": 27, "n4": 35, "n5": 38, "n6": 40, "bonus": 10, "first_winners": 14, "first_prize": 2370956036}, {"round": 1212, "date": "2026-02-21", "n1": 5, "n2": 8, "n3": 25, "n4": 31, "n5": 41, "n6": 44, "bonus": 45, "first_winners": 12, "first_prize": 2654089032}, {"round": 1213, "date": "2026-02-28", "n1": 5, "n2": 11, "n3": 25, "n4": 27, "n5": 36, "n6": 38, "bonus": 2, "first_winners": 18, "first_prize": 1740011646}, {"round": 1214, "date": "2026-03-07", "n1": 10, "n2": 15, "n3": 19, "n4": 27, "n5": 30, "n6": 33, "bonus": 14, "first_winners": 12, "first_prize": 2431577188}, {"round": 1215, "date": "2026-03-14", "n1": 13, "n2": 15, "n3": 19, "n4": 21, "n5": 44, "n6": 45, "bonus": 39, "first_winners": 16, "first_prize": 1998542133}, {"round": 1216, "date": "2026-03-21", "n1": 3, "n2": 10, "n3": 14, "n4": 15, "n5": 23, "n6": 24, "bonus": 25, "first_winners": 14, "first_prize": 2148654000}, {"round": 1217, "date": "2026-03-28", "n1": 8, "n2": 10, "n3": 15, "n4": 20, "n5": 29, "n6": 31, "bonus": 41, "first_winners": 14, "first_prize": 2179738018}, {"round": 1218, "date": "2026-04-04", "n1": 3, "n2": 28, "n3": 31, "n4": 32, "n5": 42, "n6": 45, "bonus": 25, "first_winners": 18, "first_prize": 1714482042}, {"round": 1219, "date": "2026-04-11", "n1": 1, "n2": 2, "n3": 15, "n4": 28, "n5": 39, "n6": 45, "bonus": 31, "first_winners": 12, "first_prize": 2508232844}, {"round": 1220, "date": "2026-04-18", "n1": 2, "n2": 22, "n3": 25, "n4": 28, "n5": 34, "n6": 43, "bonus": 16, "first_winners": 14, "first_prize": 2114514161}, {"round": 1221, "date": "2026-04-25", "n1": 6, "n2": 13, "n3": 18, "n4": 28, "n5": 30, "n6": 36, "bonus": 9, "first_winners": 16, "first_prize": 1830801165}, {"round": 1222, "date": "2026-05-02", "n1": 4, "n2": 11, "n3": 17, "n4": 22, "n5": 32, "n6": 41, "bonus": 34, "first_winners": 24, "first_prize": 1202986844}, {"round": 1223, "date": "2026-05-09", "n1": 16, "n2": 18, "n3": 20, "n4": 32, "n5": 33, "n6": 39, "bonus": 26, "first_winners": 16, "first_prize": 1857554133}, {"round": 1224, "date": "2026-05-16", "n1": 9, "n2": 18, "n3": 21, "n4": 27, "n5": 44, "n6": 45, "bonus": 28, "first_winners": 12, "first_prize": 2414855250}, {"round": 1225, "date": "2026-05-23", "n1": 8, "n2": 9, "n3": 19, "n4": 25, "n5": 41, "n6": 42, "bonus": 33, "first_winners": 13, "first_prize": 2228133087}, {"round": 1226, "date": "2026-05-30", "n1": 4, "n2": 6, "n3": 13, "n4": 17, "n5": 26, "n6": 28, "bonus": 41, "first_winners": 10, "first_prize": 2815230113}, {"round": 1227, "date": "2026-06-06", "n1": 1, "n2": 14, "n3": 16, "n4": 34, "n5": 41, "n6": 44, "bonus": 13, "first_winners": 11, "first_prize": 2674808455}, {"round": 1228, "date": "2026-06-13", "n1": 24, "n2": 29, "n3": 30, "n4": 31, "n5": 35, "n6": 44, "bonus": 1, "first_winners": 11, "first_prize": 2698334421}, {"round": 1229, "date": "2026-06-20", "n1": 12, "n2": 13, "n3": 29, "n4": 34, "n5": 37, "n6": 42, "bonus": 16, "first_winners": 8, "first_prize": 3519759000}, {"round": 1230, "date": "2026-06-27", "n1": 3, "n2": 8, "n3": 9, "n4": 22, "n5": 28, "n6": 42, "bonus": 45, "first_winners": 16, "first_prize": 1771357196}, {"round": 1231, "date": "2026-07-04", "n1": 4, "n2": 13, "n3": 14, "n4": 18, "n5": 31, "n6": 38, "bonus": 15, "first_winners": 17, "first_prize": 1652990074}, {"round": 1232, "date": "2026-07-11", "n1": 12, "n2": 15, "n3": 19, "n4": 22, "n5": 24, "n6": 36, "bonus": 3, "first_winners": 11, "first_prize": 2533260819}, {"round": 1233, "date": "2026-07-18", "n1": 2, "n2": 7, "n3": 20, "n4": 25, "n5": 37, "n6": 40, "bonus": 29, "first_winners": 31, "first_prize": 837965396}, {"round": 1234, "date": "2026-07-25", "n1": 1, "n2": 15, "n3": 19, "n4": 31, "n5": 35, "n6": 43, "bonus": 27, "first_winners": 18, "first_prize": 1595129563}, {"round": 1235, "date": "2026-08-01", "n1": 6, "n2": 7, "n3": 11, "n4": 15, "n5": 39, "n6": 43, "bonus": 20, "first_winners": 9, "first_prize": 3090961625}, {"round": 1236, "date": "2026-08-08", "n1": 12, "n2": 18, "n3": 21, "n4": 29, "n5": 34, "n6": 38, "bonus": 10, "first_winners": 11, "first_prize": 2441919375}, {"round": 1237, "date": "2026-08-15", "n1": 10, "n2": 20, "n3": 23, "n4": 34, "n5": 37, "n6": 40, "bonus": 36, "first_winners": 23, "first_prize": 1214932680}, {"round": 1238, "date": "2026-08-22", "n1": 2, "n2": 13, "n3": 18, "n4": 32, "n5": 38, "n6": 42, "bonus": 22, "first_winners": 23, "first_prize": 1197258718}, {"round": 1239, "date": "2026-08-29", "n1": 11, "n2": 13, "n3": 22, "n4": 32, "n5": 33, "n6": 36, "bonus": 8, "first_winners": 13, "first_prize": 2214789375}, {"round": 1240, "date": "2026-09-05", "n1": 11, "n2": 13, "n3": 19, "n4": 20, "n5": 31, "n6": 44, "bonus": 27, "first_winners": 16, "first_prize": 1791817758}, {"round": 1241, "date": "2026-09-12", "n1": 7, "n2": 13, "n3": 16, "n4": 23, "n5": 24, "n6": 43, "bonus": 9, "first_winners": 18, "first_prize": 1628391980}, {"round": 1242, "date": "2026-09-19", "n1": 2, "n2": 4, "n3": 10, "n4": 16, "n5": 31, "n6": 41, "bonus": 9, "first_winners": 9, "first_prize": 3281029250}, {"round": 1243, "date": "2026-09-26", "n1": 9, "n2": 18, "n3": 24, "n4": 38, "n5": 43, "n6": 44, "bonus": 35, "first_winners": 12, "first_prize": 2592525282}, {"round": 1244, "date": "2026-10-03", "n1": 1, "n2": 13, "n3": 18, "n4": 26, "n5": 34, "n6": 38, "bonus": 25, "first_winners": 18, "first_prize": 1604686625}, {"round": 1245, "date": "2026-10-10", "n1": 4, "n2": 5, "n3": 25, "n4": 28, "n5": 32, "n6": 42, "bonus": 12, "first_winners": 10, "first_prize": 3006515775}, {"round": 1246, "date": "2026-10-17", "n1": 16, "n2": 22, "n3": 23, "n4": 24, "n5": 27, "n6": 28, "bonus": 6, "first_winners": 16, "first_prize": 1881025430}, {"round": 1247, "date": "2026-10-24", "n1": 8, "n2": 14, "n3": 21, "n4": 22, "n5": 42, "n6": 45, "bonus": 24, "first_winners": 8, "first_prize": 3637439250}, {"round": 1248, "date": "2026-10-31", "n1": 16, "n2": 18, "n3": 27, "n4": 36, "n5": 38, "n6": 42, "bonus": 22, "first_winners": 15, "first_prize": 1933658450}, {"round": 1249, "date": "2026-11-07", "n1": 2, "n2": 11, "n3": 16, "n4": 25, "n5": 34, "n6": 35, "bonus": 14, "first_winners": 14, "first_prize": 2025045509}, {"round": 1250, "date": "2026-11-14", "n1": 1, "n2": 5, "n3": 18, "n4": 23, "n5": 27, "n6": 28, "bonus": 8, "first_winners": 9, "first_prize": 3103164459}, {"round": 1251, "date": "2026-11-21", "n1": 14, "n2": 18, "n3": 19, "n4": 29, "n5": 40, "n6": 45, "bonus": 1, "first_winners": 14, "first_prize": 2068843286}, {"round": 1252, "date": "2026-11-28", "n1": 9, "n2": 19, "n3": 23, "n4": 28, "n5": 33, "n6": 44, "bonus": 43, "first_winners": 16, "first_prize": 1759099758}, {"round": 1253, "date": "2026-12-05", "n1": 6, "n2": 12, "n3": 16, "n4": 20, "n5": 32, "n6": 41, "bonus": 18, "first_winners": 16, "first_prize": 1681434985}];
+const GENERATED = "2026-12-06 22:09";
+const STORES = {"covered": 261, "totalWinners": 3636, "online": 110, "top": [{"id": "14410015", "name": "로또명당인주점", "addr": "충남 아산시 서해로 519-2", "region": "충남", "type": "자동", "lat": 36.877624, "lng": 126.89693, "wins": 19, "auto": 16, "manual": 3, "semi": 0, "rounds": [998, 1007, 1021, 1044, 1047, 1056, 1064, 1065, 1067, 1073, 1081, 1102, 1145, 1156, 1165, 1180, 1204, 1206, 1235]}, {"id": "12600128", "name": "뉴빅마트", "addr": "부산 기장군 정관중앙로 48 106호", "region": "부산", "type": "수동", "lat": 35.321095, "lng": 129.17927, "wins": 17, "auto": 6, "manual": 11, "semi": 0, "rounds": [997, 1007, 1040, 1054, 1060, 1083, 1088, 1181, 1181, 1181, 1181, 1181, 1181, 1181, 1181, 1185, 1196]}, {"id": "11100773", "name": "스파", "addr": "서울 노원구 동일로 1493 주공10단지종합상가111", "region": "서울", "type": "자동", "lat": 37.661671, "lng": 127.05789, "wins": 16, "auto": 14, "manual": 1, "semi": 1, "rounds": [996, 1005, 1013, 1041, 1075, 1111, 1121, 1146, 1176, 1193, 1220, 1230, 1234, 1237, 1249, 1253]}, {"id": "12900033", "name": "오천억복권방", "addr": "전남광주 서구 상무대로 1087", "region": "전남광주", "type": "자동", "lat": 35.152922, "lng": 126.88072, "wins": 15, "auto": 11, "manual": 4, "semi": 0, "rounds": [1015, 1034, 1102, 1104, 1104, 1128, 1128, 1130, 1147, 1169, 1183, 1211, 1215, 1222, 1239]}, {"id": "12600054", "name": "부일카서비스", "addr": "부산 동구 자성로133번길 35", "region": "부산", "type": "자동", "lat": 35.140055, "lng": 129.06305, "wins": 13, "auto": 10, "manual": 0, "semi": 3, "rounds": [1005, 1013, 1060, 1107, 1110, 1139, 1142, 1144, 1147, 1188, 1205, 1210, 1251]}, {"id": "12900150", "name": "알리바이", "addr": "전남광주 광산구 수등로 253 1층 알리바이", "region": "전남광주", "type": "자동", "lat": 35.185381, "lng": 126.83665, "wins": 12, "auto": 9, "manual": 3, "semi": 0, "rounds": [1039, 1057, 1073, 1084, 1096, 1150, 1164, 1194, 1209, 1214, 1214, 1233]}, {"id": "11100959", "name": "로또킹", "addr": "서울 영등포구 영중로 2 1층(영등포동3가)", "region": "서울", "type": "자동", "lat": 37.516741, "lng": 126.90673, "wins": 11, "auto": 9, "manual": 2, "semi": 0, "rounds": [1025, 1028, 1066, 1079, 1106, 1158, 1192, 1206, 1222, 1229, 1248]}, {"id": "14100195", "name": "복권백화점", "addr": "경기 파주시 평화로 70", "region": "경기", "type": "자동", "lat": 37.763647, "lng": 126.76994, "wins": 9, "auto": 7, "manual": 2, "semi": 0, "rounds": [1022, 1042, 1050, 1079, 1080, 1118, 1193, 1213, 1217]}, {"id": "14100745", "name": "다니엘사", "addr": "경기 안산시 단원구 원선1로 38 101호", "region": "경기", "type": "자동", "lat": 37.32648, "lng": 126.80352, "wins": 9, "auto": 2, "manual": 7, "semi": 0, "rounds": [1075, 1159, 1159, 1159, 1159, 1159, 1160, 1210, 1210]}, {"id": "14590055", "name": "현대장미슈퍼", "addr": "전북 익산시 동서로61길 41 어양동 현대A 상가동 108호", "region": "전북", "type": "자동", "lat": 35.955361, "lng": 126.98089, "wins": 8, "auto": 7, "manual": 1, "semi": 0, "rounds": [1029, 1039, 1077, 1080, 1101, 1103, 1108, 1251]}]};
+const TOTAL = 8145060;
+const N = DRAWS.length;
+const RECENT = Math.min(52, N);
+const NUMS = Array.from({length: 45}, (_, i) => i + 1);
+const nums = d => [d.n1, d.n2, d.n3, d.n4, d.n5, d.n6];
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString("ko-KR");
+
+/* ---------- analysis ---------- */
+const freq = Object.fromEntries(NUMS.map(k => [k, 0]));
+const recentFreq = Object.fromEntries(NUMS.map(k => [k, 0]));
+const lastSeen = {};
+DRAWS.forEach((d, i) => nums(d).forEach(x => { freq[x]++; lastSeen[x] = i; if (i >= N - RECENT) recentFreq[x]++; }));
+const gap = Object.fromEntries(NUMS.map(k => [k, k in lastSeen ? N - 1 - lastSeen[k] : N]));
+const expected = N * 6 / 45;
+const chi2 = NUMS.reduce((s, k) => s + (freq[k] - expected) ** 2 / expected, 0);
+const sums = DRAWS.map(d => nums(d).reduce((a, b) => a + b, 0)).sort((a, b) => a - b);
+const pct = q => sums[Math.min(sums.length - 1, Math.floor(q * sums.length))];
+const SUM_LO = pct(.1), SUM_HI = pct(.9);
+const pastCombos = new Set(DRAWS.map(d => nums(d).sort((a, b) => a - b).join(",")));
+const countBy = f => { const c = {}; DRAWS.forEach(d => { const k = f(nums(d).sort((a, b) => a - b)); c[k] = (c[k] || 0) + 1; }); return c; };
+const consecOf = c => c.slice(1).filter((x, i) => x - c[i] === 1).length;
+const pairs = {};
+DRAWS.forEach(d => { const c = nums(d).sort((a, b) => a - b);
+  for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) { const k = c[i] + "-" + c[j]; pairs[k] = (pairs[k] || 0) + 1; } });
+
+/* ---------- helpers ---------- */
+function ballColor(n) {
+  return n <= 10 ? "var(--ball-y)" : n <= 20 ? "var(--ball-b)" : n <= 30 ? "var(--ball-r)" : n <= 40 ? "var(--ball-g)" : "var(--ball-n)";
+}
+function ball(n, sm) { return `<span class="ball${sm ? " sm" : ""}" style="background:${ballColor(n)}">${n}</span>`; }
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1;
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY - 38) + "px"; }
+function hideTip() { tip.style.opacity = 0; }
+
+/* ---------- header ---------- */
+const first = DRAWS[0], last = DRAWS[N - 1];
+$("range").textContent = `${first.round}회 ~ ${last.round}회 · ${first.date} ~ ${last.date} · 총 ${N}회 추첨 데이터 (동행복권 공식 결과)`;
+const chiOk = chi2 < 60.48;
+$("tiles").innerHTML = [
+  ["분석한 추첨 수", `${N}회`, `약 ${Math.round(N / 52)}년치`],
+  ["1등 확률 (모든 조합 동일)", "1 / 8,145,060", "6개 번호 모두 일치"],
+  ["번호 하나가 나올 확률", "13.33%", "회차마다 6/45"],
+  ["균등성 검정 χ²", chi2.toFixed(1), chiOk ? "기준 60.48 미만: 무작위 수준의 편차" : "기준 60.48 초과: 편차 큼"],
+].map(([l, v, n]) => `<div class="tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join("");
+
+$("latestInfo").textContent = `${last.round}회 · ${last.date} 추첨 · 1등 ${fmt(last.first_winners)}명 · 1인당 ${fmt(last.first_prize)}원`;
+$("latestBalls").innerHTML = nums(last).map(n => ball(n)).join("") + `<span class="plus">+</span>` + ball(last.bonus);
+
+/* ---------- frequency chart ---------- */
+function freqChart(mode) {
+  const data = mode === "all" ? freq : mode === "recent" ? recentFreq : gap;
+  const exp = mode === "all" ? expected : mode === "recent" ? RECENT * 6 / 45 : null;
+  const box = $("freqChart");
+  const W = Math.max(300, box.clientWidth), H = Math.max(240, box.clientHeight), L = 34, R = 8, T = 10, B = 26;
+  const max = Math.max(...Object.values(data), exp || 0);
+  const yMax = Math.ceil(max / 5) * 5 || 5;
+  const bw = (W - L - R) / 45;
+  const y = v => T + (H - T - B) * (1 - v / yMax);
+  const sorted = [...NUMS].sort((a, b) => data[b] - data[a]);
+  const top = new Set(sorted.slice(0, 5));
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" style="position:absolute;inset:0" role="img" aria-label="번호별 막대 그래프">`;
+  for (let t = 0; t <= yMax; t += yMax / 5) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/>`;
+    s += `<text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${Math.round(t)}</text>`;
+  }
+  NUMS.forEach((k, i) => {
+    const x = L + i * bw, v = data[k], h = Math.max(0, y(0) - y(v));
+    const fill = top.has(k) ? "var(--accent)" : "var(--muted-bar)";
+    s += `<path d="M${x + 2},${y(0)} v${-Math.max(0, h - 3)} q0,-3 3,-3 h${bw - 10} q3,0 3,3 v${Math.max(0, h - 3)} z" fill="${fill}"/>`;
+    if (bw >= 14 || k % 5 === 0 || k === 1) s += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${k}</text>`;
+    s += `<rect x="${x}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-k="${k}"/>`;
+  });
+  if (exp) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(exp)}" y2="${y(exp)}" stroke="var(--accent-2)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  }
+  s += `</svg>`;
+  $("freqChart").innerHTML = s;
+  const unit = mode === "gap" ? "회째 미출현" : "회";
+  $("freqChart").querySelectorAll("rect[data-k]").forEach(r => {
+    const k = +r.dataset.k;
+    r.addEventListener("mousemove", e => {
+      let h = `<b>${k}번</b> · ${data[k]}${unit}`;
+      if (mode !== "gap") h += ` (${(data[k] / (mode === "all" ? N : RECENT) * 100).toFixed(1)}%)`;
+      showTip(e, h);
+    });
+    r.addEventListener("mouseleave", hideTip);
+  });
+  const titles = { all: "번호별 출현 횟수 (전체 기간)", recent: `번호별 출현 횟수 (최근 ${RECENT}회)`, gap: "번호별 미출현 기간" };
+  const subs = {
+    all: `기대값은 번호당 ${expected.toFixed(1)}회입니다. 진한 막대는 상위 5개 번호입니다.`,
+    recent: `최근 ${RECENT}회(약 1년) 기준 기대값은 ${(RECENT * 6 / 45).toFixed(1)}회입니다. 진한 막대는 상위 5개 번호입니다.`,
+    gap: "마지막으로 나온 뒤 몇 회째 안 나오고 있는지 보여줍니다. 진한 막대는 가장 오래된 5개 번호입니다.",
+  };
+  $("freqTitle").textContent = titles[mode];
+  $("freqSub").textContent = subs[mode];
+  $("freqLegend").innerHTML = `<span><i style="background:var(--accent)"></i>상위 5개</span><span><i style="background:var(--muted-bar)"></i>나머지</span>`
+    + (exp ? `<span><i style="background:var(--accent-2);height:2px;vertical-align:3px"></i>기대값</span>` : "");
+}
+let freqMode = "all";
+$("freqMode").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("freqMode").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+  freqMode = b.dataset.m; freqChart(freqMode);
+});
+const freqRO = new ResizeObserver(() => freqChart(freqMode));
+freqRO.observe($("freqChart"));
+
+/* hot / cold summary under the chart */
+const listBalls = (arr, f) => `<div class="balls">${arr.map(k => `<span title="${f(k)}">${ball(k, 1)}</span>`).join("")}</div>`;
+const byDesc = d => [...NUMS].sort((a, b) => d[b] - d[a] || a - b);
+$("hotcold").innerHTML = [
+  ["전체 기간 최다", byDesc(freq).slice(0, 7), k => `${freq[k]}회`],
+  ["전체 기간 최소", byDesc(freq).reverse().slice(0, 7), k => `${freq[k]}회`],
+  [`최근 ${RECENT}회 핫`, byDesc(recentFreq).slice(0, 7), k => `${recentFreq[k]}회`],
+  ["가장 오래 안 나옴", byDesc(gap).slice(0, 7), k => `${gap[k]}회째`],
+].map(([t, arr, f]) => `<div><div class="sub" style="margin-bottom:6px">${t}</div>${listBalls(arr, f)}
+  <div class="sub" style="font-size:12px;margin-top:4px">${arr.map(f).join(" · ")}</div></div>`).join("");
+
+/* ---------- pattern mini charts ---------- */
+function miniBars(title, counts, labelFn, keys) {
+  const max = Math.max(...keys.map(k => counts[k] || 0));
+  const W = 300, rowH = 22, L = 70, H = keys.length * rowH;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%">`;
+  keys.forEach((k, i) => {
+    const v = counts[k] || 0, w = max ? (W - L - 95) * v / max : 0, yy = i * rowH;
+    s += `<text x="${L - 8}" y="${yy + 15}" text-anchor="end">${labelFn(k)}</text>`;
+    s += `<rect x="${L}" y="${yy + 4}" width="${Math.max(w, 1)}" height="${rowH - 8}" rx="3" fill="var(--accent)"/>`;
+    s += `<text x="${L + w + 6}" y="${yy + 15}">${v}회 · ${(v / N * 100).toFixed(1)}%</text>`;
+  });
+  return `<div class="mini"><h3>${title}</h3>${s}</svg></div>`;
+}
+const sumBins = {}; const binKeys = [];
+for (let b = 40; b <= 240; b += 20) { binKeys.push(b); sumBins[b] = 0; }
+sums.forEach(v => { const b = Math.max(40, Math.min(240, Math.floor(v / 20) * 20)); sumBins[b]++; });
+$("patterns").innerHTML =
+  miniBars("홀수 : 짝수", countBy(c => c.filter(x => x % 2).length), k => `${k} : ${6 - k}`, [0,1,2,3,4,5,6]) +
+  miniBars("저번호(1~22) : 고번호(23~45)", countBy(c => c.filter(x => x <= 22).length), k => `${k} : ${6 - k}`, [0,1,2,3,4,5,6]) +
+  miniBars("연속번호 쌍 개수", countBy(consecOf), k => `${k}쌍`, [0,1,2,3,4]) +
+  miniBars(`번호 합계 (중간 80%: ${SUM_LO}~${SUM_HI})`, sumBins, k => `${k}~${k + 19}`, binKeys.filter(k => sumBins[k] || (k > sums[0] && k < sums[sums.length-1])));
+
+/* ---------- pairs & recent ---------- */
+const topPairs = Object.entries(pairs).sort((a, b) => b[1] - a[1]).slice(0, 10);
+$("pairs").innerHTML = `<tr><th>번호쌍</th><th>함께 나온 횟수</th></tr>` +
+  topPairs.map(([p, c]) => `<tr><td><div class="balls">${p.split("-").map(x => ball(+x, 1)).join("")}</div></td><td class="num">${c}회</td></tr>`).join("");
+$("recent").innerHTML = `<tr><th>회차</th><th>당첨번호 + 보너스</th></tr>` +
+  DRAWS.slice(-10).reverse().map(d => `<tr><td class="num">${d.round}회<br><span class="sub">${d.date}</span></td>
+    <td><div class="balls">${nums(d).map(n => ball(n, 1)).join("")}<span class="plus">+</span>${ball(d.bonus, 1)}</div></td></tr>`).join("");
+
+/* ---------- winning stores ---------- */
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+if (STORES.top && STORES.top.length) {
+  const sMax = STORES.top[0].wins;
+  $("storeSub").textContent = `분석 기간(${N}회) 1등 당첨 ${fmt(STORES.totalWinners)}건 중 오프라인 판매점 기준 순위입니다. `
+    + `인터넷 구매 1등은 ${STORES.online}건으로 별도입니다. 주소를 누르면 네이버 지도에서 열립니다.`;
+  $("stores").innerHTML = `<tr><th>순위</th><th>판매점 / 주소</th><th style="width:30%">1등 횟수</th><th class="opt">자동·수동</th><th class="opt">최근 1등</th></tr>` +
+    STORES.top.map((a, i) => {
+      const kinds = [a.auto && `자동 ${a.auto}`, a.manual && `수동 ${a.manual}`, a.semi && `반자동 ${a.semi}`].filter(Boolean).join(" · ");
+      const lastR = Math.max(...a.rounds);
+      return `<tr><td class="num"><b>${i + 1}</b></td>
+        <td><b>${esc(a.name)}</b><span class="badge">${esc(a.region)}</span><br>
+          <a class="sub" href="https://map.naver.com/p/search/${encodeURIComponent(a.addr)}" target="_blank" rel="noopener">${esc(a.addr)}</a></td>
+        <td><div class="row" style="gap:8px;flex-wrap:nowrap"><div style="flex:1" class="storebar-wrap"><div class="storebar" style="width:${a.wins / sMax * 100}%"></div></div><b class="num" style="white-space:nowrap">${a.wins}회</b></div></td>
+        <td class="sub opt" style="white-space:nowrap">${kinds}</td>
+        <td class="num sub opt" style="white-space:nowrap">${lastR}회</td></tr>`;
+    }).join("");
+} else {
+  $("storeSub").textContent = "판매점 데이터가 없습니다. python lotto.py update 를 실행하세요.";
+}
+
+/* ---------- recommender ---------- */
+const STRATEGIES = { balanced: [.4, .4, .2], hot: [.3, .7, 0], cold: [.2, 0, .8], random: [0, 0, 0] };
+const fMax = Math.max(...Object.values(freq)) || 1, rMax = Math.max(...Object.values(recentFreq)) || 1, gMax = Math.max(...Object.values(gap)) || 1;
+function weights(strategy) {
+  const [wf, wr, wg] = STRATEGIES[strategy];
+  return Object.fromEntries(NUMS.map(k => [k, 1 + wf * freq[k] / fMax + wr * recentFreq[k] / rMax + wg * gap[k] / gMax]));
+}
+function passes(c) {
+  const odd = c.filter(x => x % 2).length, low = c.filter(x => x <= 22).length, s = c.reduce((a, b) => a + b, 0);
+  return odd >= 2 && odd <= 4 && low >= 2 && low <= 4 && consecOf(c) <= 1 && s >= SUM_LO && s <= SUM_HI
+    && new Set(c.map(x => Math.floor(x / 10))).size >= 3 && new Set(c.map(x => x % 10)).size >= 5
+    && !pastCombos.has(c.join(","));
+}
+function pick(pool, k) {
+  const p = { ...pool }, out = [];
+  for (let i = 0; i < k; i++) {
+    const keys = Object.keys(p); if (!keys.length) break;
+    const total = keys.reduce((s, x) => s + p[x], 0);
+    let r = Math.random() * total;
+    for (const x of keys) { r -= p[x]; if (r <= 0) { out.push(+x); delete p[x]; break; } }
+  }
+  return out;
+}
+const state = {}; // num -> "fix" | "ex"
+function renderPicker() {
+  $("picker").innerHTML = NUMS.map(k => `<button data-k="${k}" class="${state[k] || ""}" aria-label="${k}번">${k}</button>`).join("");
+}
+$("picker").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  const k = +b.dataset.k;
+  const fixedCount = NUMS.filter(n => state[n] === "fix").length;
+  if (!state[k]) { if (fixedCount < 5) state[k] = "fix"; else state[k] = "ex"; }
+  else if (state[k] === "fix") state[k] = "ex";
+  else delete state[k];
+  renderPicker();
+});
+$("resetPick").addEventListener("click", () => { for (const k in state) delete state[k]; renderPicker(); });
+renderPicker();
+
+function recommend() {
+  const strategy = $("strategy").value;
+  const count = Math.max(1, Math.min(20, +$("count").value || 5));
+  const fixed = NUMS.filter(n => state[n] === "fix");
+  const w = weights(strategy);
+  NUMS.forEach(n => { if (state[n]) delete w[n]; });
+  const results = [];
+  for (let t = 0; t < 200000 && results.length < count; t++) {
+    const c = [...fixed, ...pick(w, 6 - fixed.length)].sort((a, b) => a - b);
+    if (c.length !== 6 || !passes(c)) continue;
+    if (results.some(r => r.join() === c.join())) continue;
+    if (results.every(r => r.filter(x => c.includes(x)).length <= 2 + fixed.length)) results.push(c);
+  }
+  if (!results.length) {
+    $("recs").innerHTML = `<div class="sub">조건을 만족하는 조합을 찾지 못했습니다. 고정/제외 번호를 줄여 보세요.</div>`;
+    return;
+  }
+  $("recs").innerHTML = results.map((c, i) => {
+    const odd = c.filter(x => x % 2).length, s = c.reduce((a, b) => a + b, 0);
+    const lf = c.reduce((a, x) => a + freq[x], 0);
+    return `<div class="rec"><span class="tag">${String.fromCharCode(65 + i)}</span>
+      <div class="balls">${c.map(n => ball(n)).join("")}</div>
+      <span class="meta">합 ${s} · 홀짝 ${odd}:${6 - odd} · 기간 내 출현 합계 ${lf}회</span></div>`;
+  }).join("") + `<div class="sub" style="margin-top:10px">버튼을 누를 때마다 새로 뽑습니다.</div>`;
+}
+$("go").addEventListener("click", recommend);
+recommend();
+
+/* ---------- disclaimer ---------- */
+$("disclaimer").innerHTML = `
+  <p>로또는 매 회 독립적인 무작위 추첨입니다. 과거에 많이 나온 번호든 오래 안 나온 번호든 다음 회차에 나올 확률은 똑같이 <b>6/45 (13.33%)</b>이고,
+  어떤 6개 조합이든 1등 확률은 <b>1 / 8,145,060</b>입니다.</p>
+  <p>실제로 이 기간 데이터의 균등성 검정 결과(χ² = ${chi2.toFixed(1)}, 기준 60.48)를 보면 번호별 출현 차이는 ${chiOk ? "무작위로 생기는 범위 안에 있습니다" : "무작위 범위를 다소 벗어나지만, 그래도 미래를 예측할 근거로 보긴 어렵습니다"}.
+  이 페이지의 추천은 과거 당첨 조합과 '비슷한 형태'를 골라 줄 뿐, 당첨 확률을 높이지 않습니다. 재미로만 이용하세요.</p>`;
+$("foot").textContent = `데이터: 동행복권 공식 당첨결과 · 생성 ${GENERATED} · python lotto.py html 로 최신 데이터 반영`;
+</script>
+</body>
+</html>
